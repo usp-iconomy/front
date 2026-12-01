@@ -2,20 +2,33 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DataSource } from '../contracts'
 import { ApiError, type createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
-import { chooseRole, createApiSource, getMemberStatus } from './source'
+import {
+  chooseRole,
+  createApiSource,
+  enrollInCourse,
+  getIntentStatus,
+  getMemberStatus,
+  listMyCourses,
+  reviewCourse,
+  sendCirculation,
+} from './source'
 
 type Method = Exclude<keyof DataSource, 'mode'>
 
 // A Record keyed by the type makes a new DataSource method a compile error here.
-const unservedMethods: Record<Exclude<Method, 'getMember' | 'getAdmin' | 'getWallet'>, true> = {
-  listCourses: true,
-  listCirculation: true,
-  listTransactions: true,
-  listSoulTokens: true,
+type ServedMethods =
+  | 'getMember'
+  | 'getAdmin'
+  | 'getWallet'
+  | 'listCirculation'
+  | 'listTransactions'
+  | 'listCourses'
+  | 'listCourseSubmissions'
+  | 'listSoulTokens'
+const unservedMethods: Record<Exclude<Method, ServedMethods>, true> = {
   getImpact: true,
   listDonations: true,
   getCommunityAnalysis: true,
-  listCourseSubmissions: true,
   listDistributionCodes: true,
   getTokenRates: true,
   listManagedUsers: true,
@@ -159,5 +172,257 @@ describe('chooseRole', () => {
     const { deps, request } = setup({}, null)
     await expect(chooseRole('donor', deps)).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
     expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('getIntentStatus', () => {
+  it('fetches the intent and passes the token', async () => {
+    const payload = {
+      intentId: 'i-1',
+      status: 'submitted' as const,
+      txHash: '0xabc',
+      failureReason: null,
+    }
+    const request = vi.fn(async () => payload)
+    const deps = {
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    expect(await getIntentStatus('i-1', deps)).toEqual(payload)
+    expect(request).toHaveBeenCalledWith('/circulation/intents/i-1', { accessToken: 'tok' })
+  })
+
+  it('throws a 401 ApiError without an access token', async () => {
+    const request = vi.fn()
+    const deps = {
+      getAccessToken: async () => null,
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    await expect(getIntentStatus('i-1', deps)).rejects.toMatchObject({ status: 401 })
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
+// ── Fase C: courses, submissions and achievements ──────────────────────────
+
+const apiCourse = {
+  id: 'c-1',
+  title: 'Economia Simbólica 101',
+  instructor: 'Profa. Maria Gomes',
+  description: 'Introdução à economia simbólica.',
+  accessTypes: ['open', 'circulation'] as const,
+  participants: 23,
+  workloadHours: 40,
+  issuesSbt: true,
+  inPerson: false,
+  minCirculation: 50,
+  prerequisiteCourseId: null,
+  prerequisiteTitle: null,
+}
+
+function withPayload(payload: unknown, token: string | null = 'tok') {
+  const request = vi.fn(async () => payload)
+  return {
+    request,
+    deps: {
+      getAccessToken: async () => token,
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    },
+  }
+}
+
+describe('listCourses', () => {
+  it('maps the catalogue and keeps minCirculation', async () => {
+    const { deps, request } = withPayload({ courses: [apiCourse], enrolledCourseIds: ['c-9'] })
+    const result = await createApiSource(deps).listCourses()
+    expect(result).toEqual({
+      status: 'ok',
+      data: {
+        // Absence of the prerequisite fields is asserted on its own further down.
+        courses: [
+          {
+            ...apiCourse,
+            accessTypes: ['open', 'circulation'],
+            prerequisiteCourseId: undefined,
+            prerequisiteTitle: undefined,
+          },
+        ],
+        enrolledCourseIds: ['c-9'],
+      },
+    })
+    expect(request).toHaveBeenCalledWith('/courses', { accessToken: 'tok' })
+  })
+
+  it('drops minCirculation when the API sends null', async () => {
+    const { deps } = withPayload({
+      courses: [{ ...apiCourse, minCirculation: null }],
+      enrolledCourseIds: [],
+    })
+    const result = await createApiSource(deps).listCourses()
+    const course = result.status === 'ok' ? result.data.courses[0] : null
+    expect(course).not.toHaveProperty('minCirculation')
+  })
+})
+
+describe('listCourseSubmissions', () => {
+  it('maps a submission with its review history', async () => {
+    const { deps, request } = withPayload([
+      {
+        id: 's-1',
+        course: apiCourse,
+        submittedBy: 'Profa. Maria Gomes',
+        status: 'changes_requested',
+        history: [
+          { status: 'pending_review', at: '2026-09-01T10:00:00Z', actorName: 'Profa. Maria Gomes', note: null },
+          { status: 'changes_requested', at: '2026-09-02T10:00:00Z', actorName: 'Helena Prado', note: 'Detalhe o módulo 3.' },
+        ],
+      },
+    ])
+    const result = await createApiSource(deps).listCourseSubmissions()
+    expect(result.status).toBe('ok')
+    const submission = result.status === 'ok' ? result.data[0] : null
+    expect(submission?.id).toBe('s-1')
+    // A null note is dropped, so the optional field stays absent.
+    expect(submission?.history[0]).not.toHaveProperty('note')
+    expect(submission?.history[1]?.note).toBe('Detalhe o módulo 3.')
+    expect(request).toHaveBeenCalledWith('/courses/submissions', { accessToken: 'tok' })
+  })
+})
+
+describe('listSoulTokens', () => {
+  it('maps achievements and states they are not transferable', async () => {
+    const { deps, request } = withPayload([
+      { id: 't-1', sbtId: 7, courseId: 'c-1', courseTitle: 'Memória Oral', hasGps: true, issuedAt: '2026-09-15T10:00:00Z' },
+    ])
+    const result = await createApiSource(deps).listSoulTokens()
+    expect(result).toEqual({
+      status: 'ok',
+      data: [
+        {
+          id: 't-1',
+          courseId: 'c-1',
+          courseTitle: 'Memória Oral',
+          issuedAt: '2026-09-15T10:00:00Z',
+          transferable: false,
+        },
+      ],
+    })
+    expect(request).toHaveBeenCalledWith('/achievements', { accessToken: 'tok' })
+  })
+
+  it('names an achievement whose course is not in the catalogue', async () => {
+    const { deps } = withPayload([
+      { id: 't-2', sbtId: 8, courseId: 'c-x', courseTitle: null, hasGps: false, issuedAt: '2026-09-15T10:00:00Z' },
+    ])
+    const result = await createApiSource(deps).listSoulTokens()
+    const token = result.status === 'ok' ? result.data[0] : null
+    expect(token?.courseTitle).toBe('Atividade registrada')
+  })
+})
+
+describe('enrollInCourse', () => {
+  it('posts the access type and the distribution code', async () => {
+    const { deps, request } = withPayload({ status: 'enrolled', accessType: 'distribution_code', intentId: 'i-5' })
+    const result = await enrollInCourse('c-1', { accessType: 'distribution_code', distributionCode: 'UAIF-A3K9' }, deps)
+    expect(result.intentId).toBe('i-5')
+    expect(request).toHaveBeenCalledWith('/courses/c-1/enroll', {
+      method: 'POST',
+      accessToken: 'tok',
+      body: { accessType: 'distribution_code', distributionCode: 'UAIF-A3K9' },
+    })
+  })
+
+  it('omits the code for the other access types', async () => {
+    const { deps, request } = withPayload({ status: 'enrolled', accessType: 'open', intentId: null })
+    await enrollInCourse('c-1', { accessType: 'open' }, deps)
+    expect(request).toHaveBeenCalledWith('/courses/c-1/enroll', {
+      method: 'POST',
+      accessToken: 'tok',
+      body: { accessType: 'open' },
+    })
+  })
+})
+
+describe('reviewCourse', () => {
+  it('sends a note only when the decision carries one', async () => {
+    const submission = { id: 's-1', course: apiCourse, submittedBy: 'M', status: 'published', history: [] }
+    const { deps, request } = withPayload(submission)
+    await reviewCourse('c-1', { kind: 'approve' }, deps)
+    expect(request).toHaveBeenCalledWith('/courses/c-1/review', {
+      method: 'POST',
+      accessToken: 'tok',
+      body: { kind: 'approve' },
+    })
+
+    const rejected = withPayload(submission)
+    await reviewCourse('c-1', { kind: 'reject', note: 'Fora de escopo.' }, rejected.deps)
+    expect(rejected.request).toHaveBeenCalledWith('/courses/c-1/review', {
+      method: 'POST',
+      accessToken: 'tok',
+      body: { kind: 'reject', note: 'Fora de escopo.' },
+    })
+  })
+})
+
+describe('sendCirculation', () => {
+  it('passes courseId through so the feed can name the course', async () => {
+    const request = vi.fn(async (path: string) =>
+      path.startsWith('/members/by-email') ? { id: 'u-2', name: 'Bia' } : { intentId: 'i-1', status: 'pending' },
+    )
+    const deps = {
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    await sendCirculation(
+      { toMemberEmail: 'bia@usp.br', amount: 10, message: 'Obrigada pela facilitação!', courseId: 'c-1' },
+      deps,
+    )
+    expect(request).toHaveBeenLastCalledWith('/circulation/send', {
+      method: 'POST',
+      accessToken: 'tok',
+      body: { toMemberId: 'u-2', amount: 10, message: 'Obrigada pela facilitação!', courseId: 'c-1' },
+    })
+  })
+})
+
+describe('listMyCourses', () => {
+  it('maps the author view, drafts included', async () => {
+    const { deps, request } = withPayload([
+      { course: apiCourse, status: 'draft', lastNote: null },
+      { course: apiCourse, status: 'changes_requested', lastNote: 'Detalhe o módulo 3.' },
+    ])
+    const rows = await listMyCourses(deps)
+    expect(rows[0]?.status).toBe('draft')
+    expect(rows[0]).not.toHaveProperty('lastNote')
+    expect(rows[1]?.lastNote).toBe('Detalhe o módulo 3.')
+    expect(request).toHaveBeenCalledWith('/courses/mine', { accessToken: 'tok' })
+  })
+})
+
+describe('course prerequisites on the wire', () => {
+  it('maps the prerequisite a Tipo 4 course names', async () => {
+    const { deps } = withPayload({
+      courses: [
+        {
+          ...apiCourse,
+          accessTypes: ['sbt'],
+          prerequisiteCourseId: 'c-9',
+          prerequisiteTitle: 'Memória Oral',
+        },
+      ],
+      enrolledCourseIds: [],
+    })
+    const result = await createApiSource(deps).listCourses()
+    const course = result.status === 'ok' ? result.data.courses[0] : null
+    expect(course?.prerequisiteCourseId).toBe('c-9')
+    expect(course?.prerequisiteTitle).toBe('Memória Oral')
+  })
+
+  it('leaves both out for a course with no prerequisite', async () => {
+    const { deps } = withPayload({ courses: [apiCourse], enrolledCourseIds: [] })
+    const result = await createApiSource(deps).listCourses()
+    const course = result.status === 'ok' ? result.data.courses[0] : null
+    expect(course).not.toHaveProperty('prerequisiteCourseId')
+    expect(course).not.toHaveProperty('prerequisiteTitle')
   })
 })

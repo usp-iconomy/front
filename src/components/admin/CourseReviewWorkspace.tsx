@@ -36,12 +36,24 @@ function announcementFor(title: string, status: CourseReviewStatus): string {
   }
 }
 
+/** Structural so this client component stays independent of the server-action module. */
+export type ReviewAction = (
+  courseId: string,
+  decision: ReviewDecision,
+) => Promise<{ ok: true; data: CourseSubmission } | { ok: false; error: string }>
+
 export type CourseReviewWorkspaceProps = {
   initialSubmissions: readonly CourseSubmission[]
   reviewerName: string
+  /** Omitted in the demo, where a decision is local state only. */
+  review?: ReviewAction
 }
 
-export function CourseReviewWorkspace({ initialSubmissions, reviewerName }: CourseReviewWorkspaceProps) {
+export function CourseReviewWorkspace({
+  initialSubmissions,
+  reviewerName,
+  review,
+}: CourseReviewWorkspaceProps) {
   const [submissions, setSubmissions] = useState(initialSubmissions)
   const [filter, setFilter] = useState<CourseReviewStatus>('pending_review')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -64,22 +76,32 @@ export function CourseReviewWorkspace({ initialSubmissions, reviewerName }: Cour
     setSelectedId(null)
   }
 
-  function handleDecide(decision: ReviewDecision): string | null {
+  async function handleDecide(decision: ReviewDecision): Promise<string | null> {
     if (!selected) return null
+    // Validate locally first, so a short note never costs a round trip.
     const result = applyReviewDecision(selected, decision, reviewerName, new Date().toISOString())
     if (!result.ok) {
       return result.error === 'note_too_short'
         ? `Escreva pelo menos ${REVIEW_NOTE_MIN_LENGTH} caracteres explicando a decisão.`
         : 'Este curso já saiu da fila de revisão.'
     }
+
+    // The server's submission carries the real history; the local one is the demo's.
+    let decided = result.submission
+    if (review) {
+      const answer = await review(selected.course.id, decision)
+      if (!answer.ok) return answer.error
+      decided = answer.data
+    }
+
     setSubmissions((current) =>
-      current.map((submission) => (submission.course.id === selected.course.id ? result.submission : submission)),
+      current.map((submission) => (submission.course.id === selected.course.id ? decided : submission)),
     )
     const index = queue.findIndex((submission) => submission.course.id === selected.course.id)
     const next = queue[index + 1] ?? queue[index - 1]
     setReturnFocus({ courseId: next ? next.course.id : null })
     setSelectedId(null)
-    setAnnouncement(announcementFor(selected.course.title, result.submission.status))
+    setAnnouncement(announcementFor(selected.course.title, decided.status))
     return null
   }
 

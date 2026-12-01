@@ -13,6 +13,7 @@ function course(overrides: Pick<Course, 'id' | 'title' | 'instructor' | 'descrip
 
 export const courseSubmissions: readonly CourseSubmission[] = [
   {
+    id: 'sub-cartografia-social',
     course: course({
       id: 'cartografia-social',
       title: 'Cartografia Social',
@@ -26,6 +27,7 @@ export const courseSubmissions: readonly CourseSubmission[] = [
     history: [{ status: 'pending_review', at: '2026-09-28T13:20:00Z', actorName: 'Profa. Lia Ramos' }],
   },
   {
+    id: 'sub-agroecologia-urbana',
     course: course({
       id: 'agroecologia-urbana',
       title: 'Agroecologia Urbana',
@@ -39,6 +41,7 @@ export const courseSubmissions: readonly CourseSubmission[] = [
     history: [{ status: 'pending_review', at: '2026-09-30T18:05:00Z', actorName: 'Prof. Davi Nunes' }],
   },
   {
+    id: 'sub-financas-para-coletivos',
     course: course({
       id: 'financas-para-coletivos',
       title: 'Finanças para Coletivos',
@@ -59,6 +62,7 @@ export const courseSubmissions: readonly CourseSubmission[] = [
     ],
   },
   {
+    id: 'sub-memoria-oral',
     course: course({
       id: 'memoria-oral',
       title: 'Memória Oral',

@@ -28,7 +28,7 @@ const submitLabel: Record<DecisionKind, string> = {
 export type CourseReviewPanelProps = {
   submission: CourseSubmission
   /** Returns an error message, or null when the decision was applied. */
-  onDecide: (decision: ReviewDecision) => string | null
+  onDecide: (decision: ReviewDecision) => Promise<string | null>
   onClose: () => void
 }
 
@@ -38,6 +38,7 @@ export function CourseReviewPanel({ submission, onDecide, onClose }: CourseRevie
   const [kind, setKind] = useState<DecisionKind>('approve')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   const { course } = submission
 
   // The panel renders beside the table; without this, keyboard users stay on the row button.
@@ -45,10 +46,12 @@ export function CourseReviewPanel({ submission, onDecide, onClose }: CourseRevie
     headingRef.current?.focus()
   }, [])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const decision: ReviewDecision = kind === 'approve' ? { kind } : { kind, note }
-    setError(onDecide(decision))
+    setPending(true)
+    setError(await onDecide(decision))
+    setPending(false)
   }
 
   return (
@@ -127,8 +130,8 @@ export function CourseReviewPanel({ submission, onDecide, onClose }: CourseRevie
           <p id={`${id}-feedback`} role="status" className={styles.error}>
             {error}
           </p>
-          <Button type="submit" variant={kind === 'reject' ? 'secondary' : 'primary'}>
-            {submitLabel[kind]}
+          <Button type="submit" variant={kind === 'reject' ? 'secondary' : 'primary'} disabled={pending}>
+            {pending ? 'Registrando…' : submitLabel[kind]}
           </Button>
         </form>
       ) : (

@@ -2,9 +2,113 @@ import 'server-only'
 import { cache } from 'react'
 import { ok, unavailable, type DataSource } from '../contracts'
 import type { Member } from '@/types/domain'
+import type {
+  AccessType,
+  AuthoredCourse,
+  CirculationEntry,
+  Course,
+  CourseAuthorStatus,
+  CourseReviewEvent,
+  CourseReviewStatus,
+  CourseSubmission,
+  ReviewDecision,
+  SoulToken,
+  Transaction,
+} from '@/types/domain'
+import type { NewCourse } from '@/lib/course-draft'
 import { ApiError, createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
 import { toWalletSummary, type ApiWalletSummary } from './wallet'
+
+type ApiCirculationEntry = {
+  id: string
+  senderName: string
+  recipientName: string
+  amount: number
+  message: string
+  occurredAt: string
+  sentiment: 0 | 1 | 2
+  courseTitle: string | null
+}
+
+type ApiTransaction = {
+  id: string
+  kind: 'sent' | 'received' | 'sbt_issued'
+  description: string
+  amount: number | null
+  occurredAt: string
+  status: 'completed' | 'issued' | 'pending'
+}
+
+type ApiCourse = {
+  id: string
+  title: string
+  instructor: string
+  description: string
+  accessTypes: readonly AccessType[]
+  participants: number
+  workloadHours: number
+  issuesSbt: boolean
+  inPerson: boolean
+  minCirculation: number | null
+  prerequisiteCourseId: string | null
+  prerequisiteTitle: string | null
+}
+
+type ApiCourseCatalog = { courses: readonly ApiCourse[]; enrolledCourseIds: readonly string[] }
+
+type ApiAuthoredCourse = {
+  course: ApiCourse
+  status: CourseAuthorStatus
+  lastNote: string | null
+}
+
+type ApiCourseReviewEvent = {
+  status: CourseReviewStatus
+  at: string
+  actorName: string
+  note: string | null
+}
+
+type ApiCourseSubmission = {
+  id: string
+  course: ApiCourse
+  submittedBy: string
+  status: CourseReviewStatus
+  history: readonly ApiCourseReviewEvent[]
+}
+
+type ApiSoulToken = {
+  id: string
+  sbtId: number
+  courseId: string
+  courseTitle: string | null
+  hasGps: boolean
+  issuedAt: string
+}
+
+/** An SBT whose course is not in the catalogue (a territorial activity, or a course since removed). */
+const UNTITLED_ACHIEVEMENT = 'Atividade registrada'
+
+type MemberLookup = { id: string; name: string }
+type SendIntent = { intentId: string; status: 'pending' }
+
+export type EnrollOutcome = 'enrolled' | 'already_enrolled'
+
+export type EnrollResult = {
+  status: EnrollOutcome
+  accessType: AccessType
+  /** Set for distribution_code enrolments, whose redemption is submitted on-chain. */
+  intentId: string | null
+}
+
+
+export type IntentStatus = {
+  intentId: string
+  status: 'pending' | 'submitted' | 'confirmed' | 'failed'
+  txHash: string | null
+  failureReason: string | null
+}
 
 type ApiClient = ReturnType<typeof createApiClient>
 export type ApiSourceDeps = {
@@ -47,6 +151,83 @@ function toMember({ id, name, email, role, isInstitutional }: ApiUser): Member {
   return { id, name, email, role, isInstitutional }
 }
 
+function toCirculationEntry(api: ApiCirculationEntry): CirculationEntry {
+  return {
+    id: api.id,
+    senderName: api.senderName,
+    recipientName: api.recipientName,
+    amount: api.amount,
+    message: api.message,
+    occurredAt: api.occurredAt,
+    ...(api.courseTitle === null ? {} : { courseTitle: api.courseTitle }),
+  }
+}
+
+function toCourse(api: ApiCourse): Course {
+  return {
+    id: api.id,
+    title: api.title,
+    instructor: api.instructor,
+    description: api.description,
+    accessTypes: api.accessTypes,
+    participants: api.participants,
+    workloadHours: api.workloadHours,
+    issuesSbt: api.issuesSbt,
+    inPerson: api.inPerson,
+    ...(api.minCirculation === null ? {} : { minCirculation: api.minCirculation }),
+    ...(api.prerequisiteCourseId === null ? {} : { prerequisiteCourseId: api.prerequisiteCourseId }),
+    ...(api.prerequisiteTitle === null ? {} : { prerequisiteTitle: api.prerequisiteTitle }),
+  }
+}
+
+function toAuthoredCourse(api: ApiAuthoredCourse): AuthoredCourse {
+  return {
+    course: toCourse(api.course),
+    status: api.status,
+    ...(api.lastNote === null ? {} : { lastNote: api.lastNote }),
+  }
+}
+
+function toReviewEvent(api: ApiCourseReviewEvent): CourseReviewEvent {
+  return {
+    status: api.status,
+    at: api.at,
+    actorName: api.actorName,
+    ...(api.note === null ? {} : { note: api.note }),
+  }
+}
+
+function toCourseSubmission(api: ApiCourseSubmission): CourseSubmission {
+  return {
+    id: api.id,
+    course: toCourse(api.course),
+    submittedBy: api.submittedBy,
+    status: api.status,
+    history: api.history.map(toReviewEvent),
+  }
+}
+
+function toSoulToken(api: ApiSoulToken): SoulToken {
+  return {
+    id: api.id,
+    courseId: api.courseId,
+    courseTitle: api.courseTitle ?? UNTITLED_ACHIEVEMENT,
+    issuedAt: api.issuedAt,
+    transferable: false,
+  }
+}
+
+function toTransaction(api: ApiTransaction): Transaction {
+  return {
+    id: api.id,
+    kind: api.kind,
+    description: api.description,
+    amount: api.amount,
+    occurredAt: api.occurredAt,
+    status: api.status,
+  }
+}
+
 export async function getMemberStatus(
   deps: ApiSourceDeps = {},
 ): Promise<{ member: Member; onboardingRequired: boolean }> {
@@ -63,6 +244,99 @@ export async function chooseRole(role: 'student' | 'teacher' | 'donor', deps: Ap
     accessToken: await requireToken(getAccessToken),
   })
   return toMember(user)
+}
+
+export async function sendCirculation(
+  payload: { toMemberEmail: string; amount: number; message: string; courseId?: string },
+  deps: ApiSourceDeps = {},
+): Promise<SendIntent> {
+  const { getAccessToken, client } = resolve(deps)
+  const token = await requireToken(getAccessToken)
+  const target = await client.request<MemberLookup>(
+    `/members/by-email/${encodeURIComponent(payload.toMemberEmail)}`,
+    { accessToken: token },
+  )
+  return client.request<SendIntent>('/circulation/send', {
+    method: 'POST',
+    accessToken: token,
+    body: {
+      toMemberId: target.id,
+      amount: payload.amount,
+      message: payload.message,
+      // Lets the indexer stamp circulation_events.course_id, so the feed can name the course.
+      ...(payload.courseId ? { courseId: payload.courseId } : {}),
+    },
+  })
+}
+
+export async function enrollInCourse(
+  courseId: string,
+  payload: { accessType: AccessType; distributionCode?: string },
+  deps: ApiSourceDeps = {},
+): Promise<EnrollResult> {
+  const { getAccessToken, client } = resolve(deps)
+  return client.request<EnrollResult>(`/courses/${encodeURIComponent(courseId)}/enroll`, {
+    method: 'POST',
+    accessToken: await requireToken(getAccessToken),
+    body: {
+      accessType: payload.accessType,
+      ...(payload.distributionCode ? { distributionCode: payload.distributionCode } : {}),
+    },
+  })
+}
+
+export async function listMyCourses(deps: ApiSourceDeps = {}): Promise<readonly AuthoredCourse[]> {
+  const { getAccessToken, client } = resolve(deps)
+  const rows = await client.request<readonly ApiAuthoredCourse[]>('/courses/mine', {
+    accessToken: await requireToken(getAccessToken),
+  })
+  return rows.map(toAuthoredCourse)
+}
+
+export async function createCourse(payload: NewCourse, deps: ApiSourceDeps = {}): Promise<Course> {
+  const { getAccessToken, client } = resolve(deps)
+  const course = await client.request<ApiCourse>('/courses', {
+    method: 'POST',
+    accessToken: await requireToken(getAccessToken),
+    body: payload,
+  })
+  return toCourse(course)
+}
+
+export async function submitCourse(courseId: string, deps: ApiSourceDeps = {}): Promise<CourseSubmission> {
+  const { getAccessToken, client } = resolve(deps)
+  const submission = await client.request<ApiCourseSubmission>(
+    `/courses/${encodeURIComponent(courseId)}/submit`,
+    { method: 'POST', accessToken: await requireToken(getAccessToken), body: {} },
+  )
+  return toCourseSubmission(submission)
+}
+
+export async function reviewCourse(
+  courseId: string,
+  decision: ReviewDecision,
+  deps: ApiSourceDeps = {},
+): Promise<CourseSubmission> {
+  const { getAccessToken, client } = resolve(deps)
+  const submission = await client.request<ApiCourseSubmission>(
+    `/courses/${encodeURIComponent(courseId)}/review`,
+    {
+      method: 'POST',
+      accessToken: await requireToken(getAccessToken),
+      body: decision.kind === 'approve' ? { kind: decision.kind } : { kind: decision.kind, note: decision.note },
+    },
+  )
+  return toCourseSubmission(submission)
+}
+
+export async function getIntentStatus(
+  intentId: string,
+  deps: ApiSourceDeps = {},
+): Promise<IntentStatus> {
+  const { getAccessToken, client } = resolve(deps)
+  return client.request<IntentStatus>(`/circulation/intents/${encodeURIComponent(intentId)}`, {
+    accessToken: await requireToken(getAccessToken),
+  })
 }
 
 export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
@@ -83,14 +357,39 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
       })
       return ok(toWalletSummary(summary))
     },
-    listCourses: async () => unavailable,
-    listCirculation: async () => unavailable,
-    listTransactions: async () => unavailable,
-    listSoulTokens: async () => unavailable,
+    listCourses: async () => {
+      const token = await requireToken(getAccessToken)
+      const catalog = await client.request<ApiCourseCatalog>('/courses', { accessToken: token })
+      return ok({
+        courses: catalog.courses.map(toCourse),
+        enrolledCourseIds: catalog.enrolledCourseIds,
+      })
+    },
+    listCirculation: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<ApiCirculationEntry[]>('/circulation', { accessToken: token })
+      return ok(rows.map(toCirculationEntry))
+    },
+    listTransactions: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<ApiTransaction[]>('/circulation/transactions', { accessToken: token })
+      return ok(rows.map(toTransaction))
+    },
+    listSoulTokens: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<readonly ApiSoulToken[]>('/achievements', { accessToken: token })
+      return ok(rows.map(toSoulToken))
+    },
     getImpact: async () => unavailable,
     listDonations: async () => unavailable,
     getCommunityAnalysis: async () => unavailable,
-    listCourseSubmissions: async () => unavailable,
+    listCourseSubmissions: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<readonly ApiCourseSubmission[]>('/courses/submissions', {
+        accessToken: token,
+      })
+      return ok(rows.map(toCourseSubmission))
+    },
     listDistributionCodes: async () => unavailable,
     getTokenRates: async () => unavailable,
     listManagedUsers: async () => unavailable,

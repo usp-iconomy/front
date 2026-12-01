@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Course, CourseSubmission } from '@/types/domain'
 import { CourseReviewWorkspace } from './CourseReviewWorkspace'
 
@@ -17,6 +17,7 @@ function submission(id: string, title: string, submitted: string, status: Course
     inPerson: false,
   }
   return {
+    id: `sub-${id}`,
     course,
     submittedBy: 'Profa. Lia Ramos',
     status,
@@ -121,5 +122,45 @@ describe('CourseReviewWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Publicar curso' }))
 
     expect(screen.getByRole('group', { name: 'Filtrar por status' })).toHaveFocus()
+  })
+
+  it('records the decision through the review action and keeps the server submission', async () => {
+    const user = userEvent.setup()
+    const cartografia = submissions.find((item) => item.course.title === 'Cartografia Social')!
+    const published = { ...cartografia, status: 'published' as const }
+    const review = vi.fn(async () => ({ ok: true as const, data: published }))
+    render(<CourseReviewWorkspace initialSubmissions={submissions} reviewerName="Helena Prado" review={review} />)
+
+    await user.click(screen.getByRole('button', { name: 'Cartografia Social' }))
+    await user.click(screen.getByRole('button', { name: 'Publicar curso' }))
+
+    expect(review).toHaveBeenCalledWith(cartografia.course.id, { kind: 'approve' })
+    await user.click(screen.getByRole('button', { name: /^Publicado/ }))
+    expect(screen.getByRole('button', { name: 'Cartografia Social' })).toBeInTheDocument()
+  })
+
+  it('keeps the course in the queue when the review action fails', async () => {
+    const user = userEvent.setup()
+    const review = vi.fn(async () => ({ ok: false as const, error: 'Você não tem permissão para revisar.' }))
+    render(<CourseReviewWorkspace initialSubmissions={submissions} reviewerName="Helena Prado" review={review} />)
+
+    await user.click(screen.getByRole('button', { name: 'Cartografia Social' }))
+    await user.click(screen.getByRole('button', { name: 'Publicar curso' }))
+
+    expect(await screen.findByText(/não tem permissão para revisar/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publicar curso' })).toBeInTheDocument()
+  })
+
+  it('never calls the review action when the note is too short', async () => {
+    const user = userEvent.setup()
+    const review = vi.fn(async () => ({ ok: true as const, data: submissions[1]! }))
+    render(<CourseReviewWorkspace initialSubmissions={submissions} reviewerName="Helena Prado" review={review} />)
+
+    await user.click(screen.getByRole('button', { name: 'Cartografia Social' }))
+    await user.click(screen.getByRole('radio', { name: 'Pedir ajustes' }))
+    await user.type(screen.getByLabelText(/comentário/i), 'curto')
+    await user.click(screen.getByRole('button', { name: 'Pedir ajustes' }))
+
+    expect(review).not.toHaveBeenCalled()
   })
 })
