@@ -55,12 +55,14 @@ export const transactions: readonly Transaction[] = [
 export const soulTokens: readonly SoulToken[] = [
   {
     id: 'sbt-1',
+    courseId: 'economia-simbolica',
     courseTitle: 'Economia Simbólica 101',
     issuedAt: '2026-03-18T12:00:00Z',
     transferable: false,
   },
   {
     id: 'sbt-2',
+    courseId: 'design-comunitario',
     courseTitle: 'Design Comunitário',
     issuedAt: '2026-05-22T12:00:00Z',
     transferable: false,
@@ -68,6 +70,7 @@ export const soulTokens: readonly SoulToken[] = [
   },
   {
     id: 'sbt-3',
+    courseId: 'lideranca-feminista',
     courseTitle: 'Liderança Feminista',
     issuedAt: '2026-07-30T12:00:00Z',
     transferable: false,

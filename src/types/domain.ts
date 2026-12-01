@@ -23,6 +23,11 @@ export type Course = {
   issuesSbt: boolean
   /** RF-12 — in-person courses record GPS coordinates in the SBT. */
   inPerson: boolean
+  /** Minimum 30-day circulation for access type 2 (circulation). */
+  minCirculation?: number
+  /** RN-08 — the course whose Token Alma unlocks this one, for access type 4. */
+  prerequisiteCourseId?: string
+  prerequisiteTitle?: string
 }
 
 /** RF-08 — one entry of the public circulation feed. */
@@ -53,6 +58,8 @@ export type Transaction = {
 /** RF-05 — a Soulbound Token, shown to members as "Token Alma". */
 export type SoulToken = {
   id: string
+  /** Which course it certifies, so the catalogue can check a prerequisite (RN-08). */
+  courseId: string
   courseTitle: string
   issuedAt: string
   /** RN-04 — always false. Present so the UI states it rather than assumes it. */
@@ -173,11 +180,22 @@ export type CourseReviewEvent = {
 }
 
 export type CourseSubmission = {
+  id: string
   course: Course
   submittedBy: string
   status: CourseReviewStatus
   /** Oldest first. The first entry is the submission itself. */
   history: readonly CourseReviewEvent[]
+}
+
+/** A course seen from its author's side, where `draft` is a real state. */
+export type CourseAuthorStatus = 'draft' | CourseReviewStatus
+
+export type AuthoredCourse = {
+  course: Course
+  status: CourseAuthorStatus
+  /** The reviewer's last comment — what a returned course has to act on. */
+  lastNote?: string
 }
 
 export type ReviewDecision =

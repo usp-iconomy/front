@@ -20,6 +20,7 @@ export type SendCirculationAction = (payload: {
   toMemberEmail: string
   amount: number
   message: string
+  courseId?: string
 }) => Promise<{ intentId: string }>
 
 export type IntentStatusAction = (intentId: string) => Promise<{
@@ -38,9 +39,12 @@ const PHASE_TEXT: Record<IntentPhase, string> = {
 export function SendCirculationForm({
   send,
   checkStatus,
+  courseId,
 }: {
   send?: SendCirculationAction
   checkStatus?: IntentStatusAction
+  /** Set when the form is opened inside a course, so the feed can name it. */
+  courseId?: string
 }) {
   const recipientId = useId()
   const amountId = useId()
@@ -66,9 +70,12 @@ export function SendCirculationForm({
 
   function followIntent(intentId: string) {
     if (!checkStatus) return
-    const startedAt = Date.now()
+    // The deadline is read on the first tick: reading the clock here would be
+    // an impure call in the component body.
+    let deadline: number | undefined
     pollingRef.current = setInterval(async () => {
-      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+      deadline ??= Date.now() + POLL_TIMEOUT_MS
+      if (Date.now() > deadline) {
         stopPolling()
         setFeedback({
           tone: 'ok',
@@ -113,7 +120,12 @@ export function SendCirculationForm({
     try {
       const target = recipient.trim()
       const result = send
-        ? await send({ toMemberEmail: target, amount: Number(amount), message: message.trim() })
+        ? await send({
+            toMemberEmail: target,
+            amount: Number(amount),
+            message: message.trim(),
+            ...(courseId ? { courseId } : {}),
+          })
         : null
       setFeedback({ tone: 'ok', text: `Reconhecimento registrado para ${target}.` })
       setPhase('pending')

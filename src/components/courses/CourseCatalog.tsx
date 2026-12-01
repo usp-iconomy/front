@@ -4,15 +4,25 @@ import { useMemo, useState } from 'react'
 import { Chip, SearchInput } from '@/design-system'
 import { accessTypePresentation, accessTypes } from '@/lib/access-type'
 import type { AccessType, Course } from '@/types/domain'
-import { CourseCard } from './CourseCard'
+import { CourseCard, type EnrollHandler } from './CourseCard'
 import styles from './CourseCatalog.module.css'
 
 export type CourseCatalogProps = {
   courses: readonly Course[]
   initialEnrolledIds: readonly string[]
+  /** Omitted in the demo, where enrolling is local state only. */
+  enroll?: EnrollHandler
+  circulationCount?: number
+  heldCourseIds?: readonly string[]
 }
 
-export function CourseCatalog({ courses, initialEnrolledIds }: CourseCatalogProps) {
+export function CourseCatalog({
+  courses,
+  initialEnrolledIds,
+  enroll,
+  circulationCount,
+  heldCourseIds,
+}: CourseCatalogProps) {
   const [query, setQuery] = useState('')
   const [accessFilter, setAccessFilter] = useState<AccessType | null>(null)
   const [enrolledIds, setEnrolledIds] = useState<readonly string[]>(initialEnrolledIds)
@@ -64,6 +74,9 @@ export function CourseCatalog({ courses, initialEnrolledIds }: CourseCatalogProp
               course={course}
               enrolled={enrolledIds.includes(course.id)}
               onEnroll={(courseId) => setEnrolledIds((current) => [...current, courseId])}
+              {...(enroll ? { enroll } : {})}
+              {...(circulationCount === undefined ? {} : { circulationCount })}
+              {...(heldCourseIds === undefined ? {} : { heldCourseIds })}
             />
           ))}
         </div>

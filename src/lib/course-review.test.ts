@@ -15,6 +15,7 @@ const course: Course = {
 }
 
 const pending: CourseSubmission = {
+  id: 'sub-1',
   course,
   submittedBy: 'Profa. Lia Ramos',
   status: 'pending_review',

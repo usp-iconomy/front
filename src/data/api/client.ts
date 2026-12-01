@@ -5,14 +5,24 @@ export class ApiError extends Error {
   readonly code: string
   readonly title: string
   readonly detail: string
+  /** The API's structured `context`, which carries the numbers a translated message needs. */
+  readonly context: Readonly<Record<string, unknown>>
 
-  constructor(fields: { status: number; code: string; title: string; detail: string; cause?: unknown }) {
+  constructor(fields: {
+    status: number
+    code: string
+    title: string
+    detail: string
+    context?: Readonly<Record<string, unknown>>
+    cause?: unknown
+  }) {
     super(fields.detail || fields.title, fields.cause === undefined ? undefined : { cause: fields.cause })
     this.name = 'ApiError'
     this.status = fields.status
     this.code = fields.code
     this.title = fields.title
     this.detail = fields.detail
+    this.context = fields.context ?? {}
   }
 }
 
@@ -34,11 +44,13 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
   try {
     const problem = await response.json()
+    const context = problem?.context
     return new ApiError({
       status: response.status,
       code: typeof problem?.code === 'string' ? problem.code : fallback.code,
       title: typeof problem?.title === 'string' ? problem.title : fallback.title,
       detail: typeof problem?.detail === 'string' ? problem.detail : fallback.detail,
+      ...(context !== null && typeof context === 'object' ? { context } : {}),
     })
   } catch {
     return new ApiError(fallback)
