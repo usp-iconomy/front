@@ -1,9 +1,19 @@
 import { Divider, PageHeader, SectionHeader } from '@/design-system'
 import { FeedItem } from '@/components/circulation/FeedItem'
-import { SendCirculationForm } from '@/components/circulation/SendCirculationForm'
+import {
+  SendCirculationForm,
+  type IntentStatusAction,
+  type SendCirculationAction,
+} from '@/components/circulation/SendCirculationForm'
 import type { CirculationEntry } from '@/types/domain'
 
-export function CirculationScreen({ feed }: { feed: readonly CirculationEntry[] }) {
+type Props = {
+  feed: readonly CirculationEntry[]
+  send?: SendCirculationAction
+  checkStatus?: IntentStatusAction
+}
+
+export function CirculationScreen({ feed, send, checkStatus }: Props) {
   return (
     <>
       <PageHeader
@@ -12,13 +22,15 @@ export function CirculationScreen({ feed }: { feed: readonly CirculationEntry[] 
       />
 
       <SectionHeader title="Feed recente" />
-      {feed.map((entry) => (
-        <FeedItem key={entry.id} entry={entry} />
-      ))}
+      {feed.length === 0 ? (
+        <p>Ainda não há circulações. Seja a primeira a reconhecer alguém.</p>
+      ) : (
+        feed.map((entry) => <FeedItem key={entry.id} entry={entry} />)
+      )}
 
       <Divider />
 
-      <SendCirculationForm />
+      <SendCirculationForm send={send} checkStatus={checkStatus} />
     </>
   )
 }

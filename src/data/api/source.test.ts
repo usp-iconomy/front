@@ -2,15 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DataSource } from '../contracts'
 import { ApiError, type createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
-import { chooseRole, createApiSource, getMemberStatus } from './source'
+import { chooseRole, createApiSource, getIntentStatus, getMemberStatus } from './source'
 
 type Method = Exclude<keyof DataSource, 'mode'>
 
 // A Record keyed by the type makes a new DataSource method a compile error here.
-const unservedMethods: Record<Exclude<Method, 'getMember' | 'getAdmin' | 'getWallet'>, true> = {
+type ServedMethods = 'getMember' | 'getAdmin' | 'getWallet' | 'listCirculation' | 'listTransactions'
+const unservedMethods: Record<Exclude<Method, ServedMethods>, true> = {
   listCourses: true,
-  listCirculation: true,
-  listTransactions: true,
   listSoulTokens: true,
   getImpact: true,
   listDonations: true,
@@ -158,6 +157,34 @@ describe('chooseRole', () => {
   it('throws a 401 ApiError without an access token', async () => {
     const { deps, request } = setup({}, null)
     await expect(chooseRole('donor', deps)).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('getIntentStatus', () => {
+  it('fetches the intent and passes the token', async () => {
+    const payload = {
+      intentId: 'i-1',
+      status: 'submitted' as const,
+      txHash: '0xabc',
+      failureReason: null,
+    }
+    const request = vi.fn(async () => payload)
+    const deps = {
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    expect(await getIntentStatus('i-1', deps)).toEqual(payload)
+    expect(request).toHaveBeenCalledWith('/circulation/intents/i-1', { accessToken: 'tok' })
+  })
+
+  it('throws a 401 ApiError without an access token', async () => {
+    const request = vi.fn()
+    const deps = {
+      getAccessToken: async () => null,
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    await expect(getIntentStatus('i-1', deps)).rejects.toMatchObject({ status: 401 })
     expect(request).not.toHaveBeenCalled()
   })
 })

@@ -2,9 +2,40 @@ import 'server-only'
 import { cache } from 'react'
 import { ok, unavailable, type DataSource } from '../contracts'
 import type { Member } from '@/types/domain'
+import type { CirculationEntry, Transaction } from '@/types/domain'
 import { ApiError, createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
 import { toWalletSummary, type ApiWalletSummary } from './wallet'
+
+type ApiCirculationEntry = {
+  id: string
+  senderName: string
+  recipientName: string
+  amount: number
+  message: string
+  occurredAt: string
+  sentiment: 0 | 1 | 2
+  courseTitle: string | null
+}
+
+type ApiTransaction = {
+  id: string
+  kind: 'sent' | 'received' | 'sbt_issued'
+  description: string
+  amount: number | null
+  occurredAt: string
+  status: 'completed' | 'issued' | 'pending'
+}
+
+type MemberLookup = { id: string; name: string }
+type SendIntent = { intentId: string; status: 'pending' }
+
+export type IntentStatus = {
+  intentId: string
+  status: 'pending' | 'submitted' | 'confirmed' | 'failed'
+  txHash: string | null
+  failureReason: string | null
+}
 
 type ApiClient = ReturnType<typeof createApiClient>
 export type ApiSourceDeps = {
@@ -47,6 +78,29 @@ function toMember({ id, name, email, role, isInstitutional }: ApiUser): Member {
   return { id, name, email, role, isInstitutional }
 }
 
+function toCirculationEntry(api: ApiCirculationEntry): CirculationEntry {
+  return {
+    id: api.id,
+    senderName: api.senderName,
+    recipientName: api.recipientName,
+    amount: api.amount,
+    message: api.message,
+    occurredAt: api.occurredAt,
+    ...(api.courseTitle === null ? {} : { courseTitle: api.courseTitle }),
+  }
+}
+
+function toTransaction(api: ApiTransaction): Transaction {
+  return {
+    id: api.id,
+    kind: api.kind,
+    description: api.description,
+    amount: api.amount,
+    occurredAt: api.occurredAt,
+    status: api.status,
+  }
+}
+
 export async function getMemberStatus(
   deps: ApiSourceDeps = {},
 ): Promise<{ member: Member; onboardingRequired: boolean }> {
@@ -63,6 +117,33 @@ export async function chooseRole(role: 'student' | 'teacher' | 'donor', deps: Ap
     accessToken: await requireToken(getAccessToken),
   })
   return toMember(user)
+}
+
+export async function sendCirculation(
+  payload: { toMemberEmail: string; amount: number; message: string },
+  deps: ApiSourceDeps = {},
+): Promise<SendIntent> {
+  const { getAccessToken, client } = resolve(deps)
+  const token = await requireToken(getAccessToken)
+  const target = await client.request<MemberLookup>(
+    `/members/by-email/${encodeURIComponent(payload.toMemberEmail)}`,
+    { accessToken: token },
+  )
+  return client.request<SendIntent>('/circulation/send', {
+    method: 'POST',
+    accessToken: token,
+    body: { toMemberId: target.id, amount: payload.amount, message: payload.message },
+  })
+}
+
+export async function getIntentStatus(
+  intentId: string,
+  deps: ApiSourceDeps = {},
+): Promise<IntentStatus> {
+  const { getAccessToken, client } = resolve(deps)
+  return client.request<IntentStatus>(`/circulation/intents/${encodeURIComponent(intentId)}`, {
+    accessToken: await requireToken(getAccessToken),
+  })
 }
 
 export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
@@ -84,8 +165,16 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
       return ok(toWalletSummary(summary))
     },
     listCourses: async () => unavailable,
-    listCirculation: async () => unavailable,
-    listTransactions: async () => unavailable,
+    listCirculation: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<ApiCirculationEntry[]>('/circulation', { accessToken: token })
+      return ok(rows.map(toCirculationEntry))
+    },
+    listTransactions: async () => {
+      const token = await requireToken(getAccessToken)
+      const rows = await client.request<ApiTransaction[]>('/circulation/transactions', { accessToken: token })
+      return ok(rows.map(toTransaction))
+    },
     listSoulTokens: async () => unavailable,
     getImpact: async () => unavailable,
     listDonations: async () => unavailable,
