@@ -26,39 +26,68 @@ function numeric(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/**
+ * What a generic HTTP code means depends on what was attempted: `not_found`
+ * is a missing course when enrolling and a missing recipient when sending.
+ */
+type Attempted = 'enroll' | 'send' | 'course'
+
+const BY_CODE: Record<Attempted, Partial<Record<string, string>>> = {
+  enroll: {
+    not_found: 'Este curso não está disponível para matrícula.',
+    conflict: 'Você já está matriculada neste curso.',
+    forbidden: 'Você ainda não atende ao critério de acesso deste curso.',
+  },
+  send: {
+    not_found: 'Não encontramos ninguém com esse e-mail.',
+    conflict: 'A carteira ainda está sendo criada. Tente de novo em alguns instantes.',
+    forbidden: 'Seu papel não permite enviar reconhecimentos.',
+  },
+  course: {
+    not_found: 'Curso não encontrado.',
+    conflict: 'Este curso já saiu da fila de revisão.',
+    forbidden: 'Apenas docentes e administradores podem fazer isso.',
+  },
+}
+
+/** The API's own words for a refusal, mapped to what the member should read. */
+const BY_DETAIL: readonly (readonly [string, string])[] = [
+  ['insufficient balance', 'Você não tem pontos suficientes para este envio.'],
+  ['to yourself', 'Não dá para enviar um reconhecimento para você mesma.'],
+  ['wallet is still being provisioned', 'A carteira ainda está sendo criada. Tente de novo em alguns instantes.'],
+  ['message', 'A mensagem precisa ter pelo menos 10 caracteres.'],
+]
+
 /** The API answers in English (see IMPLEMENTATION.md §2); the member reads PT-BR. */
-function readableError(error: unknown): string {
+function readableError(error: unknown, attempted: Attempted): string {
   if (!(error instanceof ApiError)) {
     return 'Não deu para concluir agora. Tente novamente em instantes.'
   }
 
+  // The structured context carries the numbers a good message needs.
   const { context } = error
   const circulated = numeric(context.circulated)
   const required = numeric(context.required)
   if (circulated !== null && required !== null) {
     return `Circulação insuficiente. Você circulou ${circulated} nos últimos 30 dias e este curso pede ${required}.`
   }
-
   const prerequisite = context.prerequisiteTitle ?? context.prerequisite_title
   if (typeof prerequisite === 'string') {
     return `Você precisa do Token Alma de "${prerequisite}" para se matricular neste curso.`
   }
 
-  switch (error.code) {
-    case 'not_found':
-      return 'Este curso não está disponível para matrícula.'
-    case 'conflict':
-      return 'Você já está matriculado neste curso.'
-    case 'forbidden':
-      return 'Você ainda não atende ao critério de acesso deste curso.'
-    case 'validation_error':
-      return error.detail || 'Dados inválidos.'
-    case 'timeout':
-    case 'network_error':
-      return 'A plataforma não respondeu. Tente novamente em instantes.'
-    default:
-      return error.detail || 'Não deu para concluir agora. Tente novamente em instantes.'
+  const detail = error.detail.toLowerCase()
+  for (const [needle, message] of BY_DETAIL) {
+    if (detail.includes(needle)) return message
   }
+
+  const byCode = BY_CODE[attempted][error.code]
+  if (byCode) return byCode
+
+  if (error.code === 'timeout' || error.code === 'network_error') {
+    return 'A plataforma não respondeu. Tente novamente em instantes.'
+  }
+  return 'Não deu para concluir agora. Tente novamente em instantes.'
 }
 
 export async function sendCirculationAction(payload: {
@@ -66,9 +95,13 @@ export async function sendCirculationAction(payload: {
   amount: number
   message: string
   courseId?: string
-}): Promise<{ intentId: string }> {
-  const result = await sendCirculationSource(payload)
-  return { intentId: result.intentId }
+}): Promise<ActionResult<{ intentId: string }>> {
+  try {
+    const result = await sendCirculationSource(payload)
+    return { ok: true, data: { intentId: result.intentId } }
+  } catch (error) {
+    return { ok: false, error: readableError(error, 'send') }
+  }
 }
 
 export async function getIntentStatusAction(intentId: string): Promise<IntentStatus> {
@@ -95,7 +128,7 @@ export async function enrollInCourseAction(
     revalidatePath('/courses')
     return null
   } catch (error) {
-    return readableError(error)
+    return readableError(error, 'enroll')
   }
 }
 
@@ -110,7 +143,7 @@ export async function reviewCourseAction(
     revalidatePath('/courses')
     return { ok: true, data: submission }
   } catch (error) {
-    return { ok: false, error: readableError(error) }
+    return { ok: false, error: readableError(error, 'course') }
   }
 }
 
@@ -126,7 +159,7 @@ export async function createCourseAction(
     const course = await createCourseSource(payload)
     if (submitForReview) await submitCourseSource(course.id)
   } catch (error) {
-    return readableError(error)
+    return readableError(error, 'course')
   }
   revalidatePath('/courses')
   revalidatePath('/courses/mine')
@@ -140,7 +173,7 @@ export async function submitCourseAction(courseId: string): Promise<string | nul
   try {
     await submitCourseSource(courseId)
   } catch (error) {
-    return readableError(error)
+    return readableError(error, 'course')
   }
   revalidatePath('/courses/mine')
   revalidatePath('/admin/courses')

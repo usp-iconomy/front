@@ -14,14 +14,20 @@ const POLL_TIMEOUT_MS = 180_000
 
 type Feedback = { tone: 'ok' | 'error'; text: string } | null
 
-type IntentPhase = 'pending' | 'submitted' | 'confirmed' | 'failed'
+type IntentPhase = 'pending' | 'submitted' | 'confirmed' | 'failed' | 'stuck'
 
+/**
+ * Answers with a result instead of throwing: an error thrown in a server
+ * action reaches the browser as a redacted digest, so `code` and `detail`
+ * are gone by the time a client component could read them. The server
+ * translates; this component only renders.
+ */
 export type SendCirculationAction = (payload: {
   toMemberEmail: string
   amount: number
   message: string
   courseId?: string
-}) => Promise<{ intentId: string }>
+}) => Promise<{ ok: true; data: { intentId: string } } | { ok: false; error: string }>
 
 export type IntentStatusAction = (intentId: string) => Promise<{
   status: IntentPhase
@@ -34,6 +40,7 @@ const PHASE_TEXT: Record<IntentPhase, string> = {
   submitted: 'Enviado para a rede, aguardando confirmação…',
   confirmed: 'Confirmado! Já aparece no feed.',
   failed: 'Não foi possível concluir o envio.',
+  stuck: 'Ainda não conseguimos confirmar este envio. Fale com a equipe antes de tentar novamente.',
 }
 
 export function SendCirculationForm({
@@ -96,6 +103,9 @@ export function SendCirculationForm({
               ? `Não foi possível concluir: ${status.failureReason}`
               : PHASE_TEXT.failed,
           })
+        } else if (status.status === 'stuck') {
+          stopPolling()
+          setFeedback({ tone: 'error', text: PHASE_TEXT.stuck })
         }
       } catch {
         // A failed poll is not a failed transfer — keep waiting.
@@ -127,14 +137,23 @@ export function SendCirculationForm({
             ...(courseId ? { courseId } : {}),
           })
         : null
+      if (result && !result.ok) {
+        setFeedback({ tone: 'error', text: result.error })
+        return
+      }
       setFeedback({ tone: 'ok', text: `Reconhecimento registrado para ${target}.` })
       setPhase('pending')
       setRecipient('')
       setAmount('')
       setMessage('')
-      if (result) followIntent(result.intentId)
-    } catch (error) {
-      setFeedback({ tone: 'error', text: _readableError(error) })
+      if (result) followIntent(result.data.intentId)
+    } catch {
+      // The action translates refusals; reaching here means the call itself
+      // never completed.
+      setFeedback({
+        tone: 'error',
+        text: 'Não deu para enviar agora. Tente novamente em instantes.',
+      })
     } finally {
       setSubmitting(false)
     }
@@ -207,13 +226,4 @@ export function SendCirculationForm({
       </p>
     </form>
   )
-}
-
-function _readableError(error: unknown): string {
-  const err = error as { code?: string; detail?: string; title?: string } | null
-  if (err?.code === 'not_found') return 'Nenhum membro encontrado com esse email.'
-  if (err?.code === 'validation_error') return err.detail || 'Dados inválidos.'
-  if (err?.code === 'forbidden') return 'Seu papel não permite enviar reconhecimentos.'
-  if (err?.detail) return err.detail
-  return 'Não deu para enviar agora. Tente novamente em instantes.'
 }

@@ -123,6 +123,8 @@ export type Member = {
 /** RF-02 — wallet figures. Not served by the backend yet. */
 export type WalletSummary = {
   tokenBalance: number
+  /** Points queued but not yet on-chain, so a new member is not shown a bare zero. */
+  pendingGrantTokens?: number
   circulationCount: number
   soulTokenCount: number
   reputationStars: 1 | 2 | 3 | 4 | 5
