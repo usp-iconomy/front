@@ -6,6 +6,7 @@ export type ApiWalletSummary = {
   soulTokenCount: number
   reputationStars: 1 | 2 | 3 | 4 | 5
   reputationLabel: string
+  pendingGrantTokens: number
 }
 
 export function toWalletSummary(api: ApiWalletSummary): WalletSummary {
@@ -15,5 +16,6 @@ export function toWalletSummary(api: ApiWalletSummary): WalletSummary {
     soulTokenCount: api.soulTokenCount,
     reputationStars: api.reputationStars,
     reputationLabel: api.reputationLabel,
+    ...(api.pendingGrantTokens > 0 ? { pendingGrantTokens: api.pendingGrantTokens } : {}),
   }
 }

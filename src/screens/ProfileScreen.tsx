@@ -69,7 +69,11 @@ export function ProfileScreen({ wallet, transactions }: ProfileScreenProps) {
           icon="wallet"
           label="Tokens UAIFAI"
           value={wallet.tokenBalance}
-          caption="Saldo disponível"
+          caption={
+            wallet.pendingGrantTokens
+              ? `Seus primeiros ${wallet.pendingGrantTokens} pontos estão chegando`
+              : 'Saldo disponível'
+          }
         />
         <StatBox
           icon="arrows"
