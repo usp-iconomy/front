@@ -80,10 +80,12 @@ Administração não é autoatribuível: o papel `admin` vem do backend.
 
 ### Tela de login (tema do Keycloak)
 
-As telas de login, cadastro e recuperação de senha são do Keycloak, com o tema
-em `keycloak-theme/` (Keycloakify, React 18, os mesmos tokens de
-`src/design-system`). É um projeto à parte, com `package.json` próprio, fora do
-build e dos testes do Next.
+As telas de login, cadastro, confirmação de e-mail, recuperação e troca de
+senha, termos de uso e as páginas de aviso e erro são do Keycloak, com o tema
+em `keycloak-theme/` (Keycloakify, React 18). O tema importa de
+`src/design-system` os tokens e as classes de `Button`, `Field` e `Card`; mudar
+o design system muda o tema no próximo build. É um projeto à parte, com
+`package.json` próprio, fora do build e dos testes do Next.
 
 ```bash
 cd keycloak-theme
@@ -92,8 +94,11 @@ npm run dev            # pré-visualização em http://localhost:5173/?page=logi
 npm run build-theme    # gera dist_keycloak/usp-iconomy-theme.jar (precisa de Maven)
 ```
 
-Para publicar, copie o jar para `infrastructure/keycloak/providers/` no repo da
-API e recrie o container (`docker compose up -d --force-recreate keycloak`).
+Publicação: a cada push em `main` que toque em `keycloak-theme/` ou em
+`src/design-system/`, o workflow `.github/workflows/keycloak-theme.yml` gera o
+jar e o anexa à release `keycloak-theme` deste repositório. Na VPS,
+`deploy/keycloak/install-theme.sh` (repo da API) baixa o jar, confere o
+sha256 e reinicia o Keycloak só se o jar mudou.
 
 | Script | O que faz |
 |---|---|
