@@ -515,6 +515,36 @@ describe('admin reads', () => {
   })
 })
 
+describe('admin reads against an API that predates them', () => {
+  function failing(error: ApiError) {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/auth/me') return { user: apiUser, onboardingRequired: false, emailVerified: true }
+      throw error
+    })
+    return createApiSource({
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    })
+  }
+
+  const missing = new ApiError({ status: 404, code: 'http_404', title: 'Not Found', detail: '' })
+  const denied = new ApiError({ status: 403, code: 'forbidden', title: 'Access denied', detail: 'Only administrators.' })
+
+  it.each(['getCommunityAnalysis', 'listManagedUsers', 'listDistributionCodes'] as const)(
+    '%s is unavailable on a 404, so the screen shows "Em construção"',
+    async (method) => {
+      expect(await failing(missing)[method]()).toEqual({ status: 'unavailable' })
+    },
+  )
+
+  it.each(['getCommunityAnalysis', 'listManagedUsers', 'listDistributionCodes'] as const)(
+    '%s still throws any other refusal',
+    async (method) => {
+      await expect(failing(denied)[method]()).rejects.toMatchObject({ status: 403 })
+    },
+  )
+})
+
 describe('admin and scholarship mutations', () => {
   function replying(payload: unknown) {
     const request = vi.fn(async () => payload)

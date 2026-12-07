@@ -1,6 +1,6 @@
 import 'server-only'
 import { cache } from 'react'
-import { ok, unavailable, type DataSource } from '../contracts'
+import { ok, unavailable, type DataSource, type Result } from '../contracts'
 import type { Member } from '@/types/domain'
 import type {
   AccessType,
@@ -417,6 +417,16 @@ export async function redeemDistributionCode(code: string, deps: ApiSourceDeps =
   })
 }
 
+/** An API that predates a route answers 404; the area stays "not served" instead of failing the page. */
+async function orUnavailable<T>(read: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return ok(await read())
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return unavailable
+    throw error
+  }
+}
+
 export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
   const { getAccessToken, client } = resolve(deps)
   const currentUser = () => loadCurrentUser(getAccessToken, client).then((me) => me.user)
@@ -461,10 +471,8 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
     getImpact: async () => unavailable,
     listDonations: async () => unavailable,
     getCommunityAnalysis: async () =>
-      ok(
-        await client.request<CommunityAnalysis>('/admin/community', {
-          accessToken: await requireToken(getAccessToken),
-        }),
+      orUnavailable(async () =>
+        client.request<CommunityAnalysis>('/admin/community', { accessToken: await requireToken(getAccessToken) }),
       ),
     listCourseSubmissions: async () => {
       const token = await requireToken(getAccessToken)
@@ -473,18 +481,17 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
       })
       return ok(rows.map(toCourseSubmission))
     },
-    listDistributionCodes: async () => {
-      const rows = await client.request<readonly ApiDistributionCode[]>('/admin/distribution-codes', {
-        accessToken: await requireToken(getAccessToken),
-      })
-      return ok(rows.map(toDistributionCode))
-    },
+    listDistributionCodes: async () =>
+      orUnavailable(async () => {
+        const rows = await client.request<readonly ApiDistributionCode[]>('/admin/distribution-codes', {
+          accessToken: await requireToken(getAccessToken),
+        })
+        return rows.map(toDistributionCode)
+      }),
     getTokenRates: async () => unavailable,
     listManagedUsers: async () =>
-      ok(
-        await client.request<readonly ManagedUser[]>('/admin/users', {
-          accessToken: await requireToken(getAccessToken),
-        }),
+      orUnavailable(async () =>
+        client.request<readonly ManagedUser[]>('/admin/users', { accessToken: await requireToken(getAccessToken) }),
       ),
     listCommunities: async () => unavailable,
   }
