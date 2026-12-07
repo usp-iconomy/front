@@ -53,6 +53,8 @@ type ApiCourse = {
   minCirculation: number | null
   prerequisiteCourseId: string | null
   prerequisiteTitle: string | null
+  /** Optional until the backend serves lessons. */
+  lessons?: readonly { id: string; title: string; youtubeId: string }[] | null
 }
 
 type ApiCourseCatalog = { courses: readonly ApiCourse[]; enrolledCourseIds: readonly string[] }
@@ -177,6 +179,7 @@ function toCourse(api: ApiCourse): Course {
     ...(api.minCirculation === null ? {} : { minCirculation: api.minCirculation }),
     ...(api.prerequisiteCourseId === null ? {} : { prerequisiteCourseId: api.prerequisiteCourseId }),
     ...(api.prerequisiteTitle === null ? {} : { prerequisiteTitle: api.prerequisiteTitle }),
+    ...(api.lessons?.length ? { lessons: api.lessons } : {}),
   }
 }
 

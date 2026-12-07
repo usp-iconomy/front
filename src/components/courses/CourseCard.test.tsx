@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Course } from '@/types/domain'
 import { CourseCard } from './CourseCard'
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/demo/courses' }))
+
 function course(overrides: Partial<Course> = {}): Course {
   return {
     id: 'c-1',
@@ -37,6 +39,12 @@ describe('CourseCard', () => {
   it('shows an enrolled course as already joined', () => {
     render(<CourseCard course={course()} enrolled onEnroll={vi.fn()} />)
     expect(screen.getByRole('button', { name: /inscrito/i })).toBeDisabled()
+  })
+
+  it('links an enrolled course with lessons to its player, inside the current tree', () => {
+    const lessons = [{ id: 'l-1', title: 'Introdução', youtubeId: 'ZlAL9kXtcmk' }]
+    render(<CourseCard course={course({ lessons })} enrolled onEnroll={vi.fn()} />)
+    expect(screen.getByRole('link', { name: /assistir aulas/i })).toHaveAttribute('href', '/demo/courses/c-1')
   })
 
   it('enrols straight away when the only path needs nothing typed in', async () => {

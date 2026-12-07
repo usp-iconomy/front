@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Aulas em vídeo: o curso em que o membro já está inscrito ganha "Assistir aulas", que abre `/courses/[id]` (ou `/demo/courses/[id]`) com o vídeo do YouTube e a lista de aulas ao lado. A demonstração traz 3 cursos com 3 aulas cada, do canal Cibersegurança USP do Prof. Marcos Simplicio. No modo real, o curso só mostra aulas quando a API enviar `lessons` (`id`, `title`, `youtubeId`).
 - Tema próprio para as telas do Keycloak (entrar, criar conta, recuperar e trocar senha, confirmar e-mail, erro), em português e com a identidade da plataforma, em `keycloak-theme/`.
 - Modo real: login pelo Keycloak, escolha de perfil no primeiro acesso e telas ainda sem servidor marcadas como "Em construção", com atalho para a demonstração. O `/admin` real exige o papel de administração e hoje mostra "Em construção"; o backoffice completo está em `/demo/admin`. Uma conta desativada no servidor vê "Acesso restrito", com "Sair", em qualquer tela do modo real.
 - Área administrativa em `/demo/admin`, com menu lateral por perfil: o admin USP vê todas as seções e o admin quilombola só a taxa e os dados da própria comunidade. Quem abre uma seção fora do perfil vê "Acesso restrito".

@@ -67,7 +67,60 @@ export const courses: readonly Course[] = [
     issuesSbt: true,
     inPerson: false,
   },
+  {
+    id: 'blockchain-criptomoedas-descentralizadas',
+    title: 'Blockchain, Criptomoedas e Tecnologias Descentralizadas',
+    instructor: 'Prof. Dr. Marcos Simplicio',
+    description: 'Curso da Poli-USP: do que é uma blockchain ao seu funcionamento, sem o hype.',
+    accessTypes: ['open'],
+    participants: 128,
+    workloadHours: 12,
+    issuesSbt: true,
+    inPerson: false,
+    lessons: [
+      { id: 'blockchain-1a', title: 'Introdução', youtubeId: 'ZlAL9kXtcmk' },
+      { id: 'blockchain-3a', title: 'Motivação para blockchains', youtubeId: 'PdVC1_9YxsM' },
+      { id: 'blockchain-3b', title: 'Blockchain sem o hype: funcionamento', youtubeId: 'Ssqqfw7KvLg' },
+    ],
+  },
+  {
+    id: 'sistemas-digitais-1',
+    title: 'Sistemas Digitais I',
+    instructor: 'Prof. Dr. Marcos Simplicio',
+    description: 'PCS3115 da Poli-USP: tecnologia CMOS, portas lógicas e transistores.',
+    accessTypes: ['open'],
+    participants: 64,
+    workloadHours: 8,
+    issuesSbt: false,
+    inPerson: false,
+    lessons: [
+      { id: 'digitais-cmos-1', title: 'Tecnologias CMOS (1): portas lógicas', youtubeId: 'RHoxgNLVohk' },
+      { id: 'digitais-cmos-2', title: 'Tecnologias CMOS (2): transistores, conceitos básicos', youtubeId: '_wid0RwsLFk' },
+      { id: 'digitais-cmos-3', title: 'Tecnologias CMOS (3): construção de portas lógicas', youtubeId: '-XGesBzZ3cU' },
+    ],
+  },
+  {
+    id: 'webconferencias-univesp',
+    title: 'Webconferências de Revisão',
+    instructor: 'Prof. Dr. Marcos Simplicio',
+    description: 'Revisões da Univesp em segurança da informação, engenharia de computação e programação.',
+    accessTypes: ['open'],
+    participants: 41,
+    workloadHours: 6,
+    issuesSbt: false,
+    inPerson: false,
+    lessons: [
+      { id: 'univesp-seguranca', title: 'Revisão de Segurança da Informação', youtubeId: 'OQJRZLpACIo' },
+      { id: 'univesp-topicos', title: 'Tópicos Avançados em Engenharia de Computação I', youtubeId: 'xG6iR5mAXMo' },
+      { id: 'univesp-programacao', title: 'Programação de Computadores', youtubeId: 's7Jk6fcjbKg' },
+    ],
+  },
 ]
 
 /** Courses the signed-in member is already enrolled in. */
-export const enrolledCourseIds: readonly string[] = ['economia-simbolica-101']
+export const enrolledCourseIds: readonly string[] = [
+  'economia-simbolica-101',
+  'blockchain-criptomoedas-descentralizadas',
+  'sistemas-digitais-1',
+  'webconferencias-univesp',
+]
