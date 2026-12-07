@@ -20,10 +20,12 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       errorTitle: 'Algo deu errado',
       backToApplication: 'Voltar para o USP Iconomy',
       errorTitleHtml: 'Algo deu errado',
-      emailVerifyInstruction1: 'Enviamos um e-mail com o link para confirmar seu endereço.',
+      emailVerifyInstruction1: 'Enviamos um e-mail para {0} com o link para confirmar seu endereço.',
       emailVerifyInstruction2: 'Não recebeu?',
       emailVerifyInstruction3: 'para enviar de novo.',
-      pageExpiredMsg1: 'Para começar de novo',
+      proceedWithAction: 'Continuar',
+      logoutConfirmTitle: 'Sair da conta',
+      logoutConfirmHeader: 'Quer mesmo sair do USP Iconomy?',
     },
   })
   .build()

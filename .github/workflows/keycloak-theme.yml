@@ -1,0 +1,71 @@
+name: Tema do Keycloak
+
+# Builds the Keycloak login theme jar. On main it replaces the asset of the rolling
+# `keycloak-theme` release, which usp-iconomy/api's deploy/keycloak/install-theme.sh downloads.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'keycloak-theme/**'
+      - 'src/design-system/**'
+      - '.github/workflows/keycloak-theme.yml'
+  pull_request:
+    paths:
+      - 'keycloak-theme/**'
+      - 'src/design-system/**'
+      - '.github/workflows/keycloak-theme.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: keycloak-theme-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: keycloak-theme
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: keycloak-theme/package-lock.json
+
+      # keycloakify packs the jar with Maven, which the runner image already has.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npm run build-theme
+
+      - name: Checksum
+        working-directory: keycloak-theme/dist_keycloak
+        run: sha256sum usp-iconomy-theme.jar > usp-iconomy-theme.jar.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usp-iconomy-theme
+          path: |
+            keycloak-theme/dist_keycloak/usp-iconomy-theme.jar
+            keycloak-theme/dist_keycloak/usp-iconomy-theme.jar.sha256
+
+      - name: Publish release keycloak-theme
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f keycloak-theme "$GITHUB_SHA"
+          git push -f origin refs/tags/keycloak-theme
+          gh release view keycloak-theme >/dev/null 2>&1 ||
+            gh release create keycloak-theme --verify-tag --latest=false --title "Tema do Keycloak" --notes "Gerado pelo workflow."
+          gh release upload keycloak-theme --clobber \
+            dist_keycloak/usp-iconomy-theme.jar dist_keycloak/usp-iconomy-theme.jar.sha256
+          gh release edit keycloak-theme --notes "Tema de login do Keycloak (usp-iconomy), build do commit $GITHUB_SHA. Instalado na VPS por deploy/keycloak/install-theme.sh, no repo usp-iconomy/api."
