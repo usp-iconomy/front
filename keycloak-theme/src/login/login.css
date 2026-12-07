@@ -48,36 +48,64 @@ a {
 }
 
 .ui-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
   width: 100%;
   max-width: 480px;
   margin: auto 0;
 }
 
+/* Same mark and wordmark as the app's SiteHeader. */
 .ui-brand {
-  margin-bottom: var(--space-8);
-}
-
-.ui-brand-name {
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-family: var(--font-display);
-  font-size: var(--font-size-3xl);
+  font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
-  line-height: 1.1;
+  color: var(--color-accent);
 }
 
-.ui-brand-slogan {
-  margin: var(--space-1) 0 0;
+.ui-brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-lg);
+}
+
+.ui-card {
+  padding: var(--space-8);
+  box-shadow: var(--shadow-sm);
+}
+
+.ui-slogan {
+  margin: 0;
   color: var(--color-text-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-light);
+  text-align: center;
 }
 
 .ui-title {
   margin: 0 0 var(--space-6);
   font-family: var(--font-display);
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
+}
+
+/* info.ftl can come without a header. */
+.ui-title:empty,
+.ui-title:has(> span:empty) {
+  display: none;
 }
 
 .ui-attempted {
@@ -88,6 +116,7 @@ a {
   gap: var(--space-2);
   margin-bottom: var(--space-6);
   font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
 }
 
 /* ── Messages ── */
@@ -97,26 +126,39 @@ a {
   gap: var(--space-1);
   margin-bottom: var(--space-6);
   padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-accent);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-size: var(--font-size-sm);
+  background: var(--color-accent-soft);
+  font-size: var(--font-size-md);
 }
 
 .ui-alert-label {
   font-weight: var(--font-weight-semibold);
+  color: var(--color-accent-strong);
+}
+
+.ui-alert-error {
+  border-color: color-mix(in srgb, var(--color-negative) 25%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-negative) 6%, var(--color-surface));
 }
 
 .ui-alert-error .ui-alert-label {
   color: var(--color-negative);
 }
 
-.ui-alert-success .ui-alert-label,
-.ui-alert-info .ui-alert-label {
-  color: var(--color-accent-strong);
+.ui-alert-warning {
+  border-color: color-mix(in srgb, var(--color-yellow) 45%, var(--color-surface));
+  background: var(--color-code-bg);
 }
 
 .ui-alert-warning .ui-alert-label {
   color: var(--color-code-fg);
+}
+
+.instruction,
+#kc-info-message p,
+#kc-error-message p {
+  margin: 0 0 var(--space-4);
 }
 
 /* ── Forms ── */
@@ -143,23 +185,9 @@ a {
   font-weight: var(--font-weight-medium);
 }
 
+/* Look comes from the app's Field control; only the touch height is added. */
 .kcInputClass {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-4);
-  border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-family: var(--font-body);
-  font-size: var(--font-size-md);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.kcInputClass:focus {
-  outline: none;
-  border-color: var(--color-accent-strong);
-  box-shadow: var(--focus-ring);
+  min-height: var(--touch-target-min);
 }
 
 .kcInputClass[aria-invalid='true'] {
@@ -258,43 +286,14 @@ input[type='radio'] {
 }
 
 /* ── Buttons ── */
+/* Look comes from the app's Button; full-width and the touch height are added. */
 .kcButtonClass {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-5);
-  border: 1.5px solid transparent;
-  border-radius: var(--radius-md);
-  font-family: var(--font-body);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  min-height: var(--touch-target-min);
 }
 
-.kcButtonPrimaryClass {
-  background: var(--color-accent-strong);
-  color: var(--color-text-inverse);
-}
-
-.kcButtonPrimaryClass:hover {
-  background: var(--color-accent-hover);
-}
-
-.kcButtonDefaultClass {
-  border-color: var(--color-accent-strong);
-  background: var(--color-surface);
-  color: var(--color-accent-strong);
-}
-
-.kcButtonBlockClass {
+#kc-form-buttons .kcButtonClass {
   width: 100%;
-}
-
-.kcButtonClass:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .kcFormButtonsClass,
@@ -306,6 +305,7 @@ input[type='radio'] {
 
 .ui-link-button {
   margin-top: var(--space-4);
+  min-height: var(--touch-target-min);
   padding: 0;
   border: 0;
   background: none;
@@ -340,18 +340,61 @@ input[type='radio'] {
   font-size: var(--font-size-lg);
 }
 
+/* ── Terms ── */
+#kc-terms-text {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-open-bg);
+  line-height: var(--line-height-loose);
+}
+
+/* Accept and decline side by side; logout reuses .form-actions around a form group. */
+.form-actions:has(> .kcButtonClass) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.form-actions > .kcButtonClass {
+  flex: 1 1 140px;
+}
+
+/* Empty option rows: logout confirmation, or a realm without remember-me and reset. */
+#kc-form-options:has(> .kcFormOptionsWrapperClass:empty),
+.kcFormSettingClass:not(:has(input, a)) {
+  display: none;
+}
+
+#kc-logout-confirm #kc-info-message p {
+  margin: var(--space-5) 0 0;
+}
+
 @media (max-width: 480px) {
   .ui-page {
-    padding: var(--space-8) var(--space-4);
+    padding: var(--space-6) var(--space-3);
   }
 
-  .ui-brand-name {
+  .ui-card {
+    padding: var(--space-6) var(--space-5);
+  }
+
+  .ui-title {
     font-size: var(--font-size-2xl);
   }
 }
 
-/* Primary action before "Voltar para entrar" on forms that put the link first. */
+/* Options above the action (e.g. "Sair dos outros dispositivos")... */
 .kcFormGroupClass:has(> #kc-form-buttons) {
-  flex-direction: column-reverse;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-4);
+}
+
+/* ...except a "Voltar para entrar" link, which goes below the primary action. */
+.kcFormGroupClass:has(> #kc-form-buttons):has(> #kc-form-options a) {
+  flex-direction: column-reverse;
 }

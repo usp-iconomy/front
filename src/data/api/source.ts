@@ -21,6 +21,7 @@ import type {
 } from '@/types/domain'
 import type { NewCourse } from '@/lib/course-draft'
 import type { NewDistributionCode } from '@/lib/distribution-codes'
+import type { LessonInput } from '@/lib/lessons'
 import { ApiError, createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
 import { toWalletSummary, type ApiWalletSummary } from './wallet'
@@ -344,6 +345,21 @@ export async function createCourse(payload: NewCourse, deps: ApiSourceDeps = {})
     body: payload,
   })
   return toCourse(course)
+}
+
+/** PUT /courses/{id}/lessons replaces the whole ordered list; lessons sent with an id keep it. */
+export async function replaceLessons(
+  courseId: string,
+  lessons: readonly LessonInput[],
+  deps: ApiSourceDeps = {},
+): Promise<AuthoredCourse> {
+  const { getAccessToken, client } = resolve(deps)
+  const row = await client.request<ApiAuthoredCourse>(`/courses/${encodeURIComponent(courseId)}/lessons`, {
+    method: 'PUT',
+    accessToken: await requireToken(getAccessToken),
+    body: { lessons },
+  })
+  return toAuthoredCourse(row)
 }
 
 export async function submitCourse(courseId: string, deps: ApiSourceDeps = {}): Promise<CourseSubmission> {

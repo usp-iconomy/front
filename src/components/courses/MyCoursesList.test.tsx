@@ -93,4 +93,20 @@ describe('MyCoursesList', () => {
     expect(submitForReview).toHaveBeenCalledTimes(1)
     expect(submitForReview).toHaveBeenCalledWith('c-changes_requested')
   })
+
+  it('links to the lesson editor and counts the lessons', () => {
+    const published = authored('published')
+    const withLessons = {
+      ...published,
+      course: { ...published.course, lessons: [{ id: '1', title: 'Introdução', youtubeId: 'ZlAL9kXtcmk' }] },
+    }
+    render(<MyCoursesList courses={[withLessons, authored('rejected')]} submitForReview={vi.fn()} />)
+
+    expect(screen.getByRole('link', { name: 'Editar aulas de Curso published' })).toHaveAttribute(
+      'href',
+      '/courses/mine/c-published/lessons',
+    )
+    expect(screen.getByText('1 aula')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Editar aulas de Curso rejected' })).not.toBeInTheDocument()
+  })
 })

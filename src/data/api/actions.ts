@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { NewCourse } from '@/lib/course-draft'
 import type { NewDistributionCode } from '@/lib/distribution-codes'
-import type { AccessType, CourseSubmission, DistributionCode, ReviewDecision, UserRole } from '@/types/domain'
+import type { LessonInput } from '@/lib/lessons'
+import type { AccessType, CourseSubmission, DistributionCode, Lesson, ReviewDecision, UserRole } from '@/types/domain'
 import { ApiError } from './client'
 import {
   changeUserRole as changeUserRoleSource,
@@ -13,6 +14,7 @@ import {
   enrollInCourse as enrollInCourseSource,
   getIntentStatus,
   redeemDistributionCode as redeemDistributionCodeSource,
+  replaceLessons as replaceLessonsSource,
   reviewCourse as reviewCourseSource,
   sendCirculation as sendCirculationSource,
   submitCourse as submitCourseSource,
@@ -35,7 +37,7 @@ function numeric(value: unknown): number | null {
  * What a generic HTTP code means depends on what was attempted: `not_found`
  * is a missing course when enrolling and a missing recipient when sending.
  */
-type Attempted = 'enroll' | 'send' | 'course' | 'role' | 'code'
+type Attempted = 'enroll' | 'send' | 'course' | 'lessons' | 'role' | 'code'
 
 const BY_CODE: Record<Attempted, Partial<Record<string, string>>> = {
   enroll: {
@@ -62,6 +64,11 @@ const BY_CODE: Record<Attempted, Partial<Record<string, string>>> = {
   code: {
     conflict: 'A carteira ainda está sendo criada. Tente de novo em alguns instantes.',
     forbidden: 'Apenas a administração pode criar códigos.',
+  },
+  lessons: {
+    not_found: 'Curso não encontrado.',
+    forbidden: 'Só quem criou o curso ou a administração pode editar as aulas.',
+    validation_error: 'Algum título ou link de aula não foi aceito. Revise e tente de novo.',
   },
 }
 
@@ -235,5 +242,21 @@ export async function redeemCodeAction(code: string): Promise<ActionResult<Redee
     return { ok: true, data: result }
   } catch (error) {
     return { ok: false, error: readableError(error, 'code') }
+  }
+}
+
+/** Saves the ordered lesson list and answers with it, so new lessons carry their ids into the next save. */
+export async function replaceLessonsAction(
+  courseId: string,
+  lessons: readonly LessonInput[],
+): Promise<ActionResult<readonly Lesson[]>> {
+  try {
+    const saved = await replaceLessonsSource(courseId, lessons)
+    revalidatePath('/courses')
+    revalidatePath('/courses/mine')
+    revalidatePath(`/courses/${courseId}`)
+    return { ok: true, data: saved.course.lessons ?? [] }
+  } catch (error) {
+    return { ok: false, error: readableError(error, 'lessons') }
   }
 }

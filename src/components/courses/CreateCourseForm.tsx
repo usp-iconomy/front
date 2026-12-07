@@ -10,7 +10,9 @@ import {
   type DraftField,
   type NewCourse,
 } from '@/lib/course-draft'
+import { validateLessons, type LessonDraft, type LessonErrors } from '@/lib/lessons'
 import type { AccessType } from '@/types/domain'
+import { LessonsEditor } from './LessonsEditor'
 import styles from './CreateCourseForm.module.css'
 
 /** Courses the new one can require a Token Alma from, i.e. courses that issue one. */
@@ -59,6 +61,10 @@ export function CreateCourseForm({ prerequisites, onCreate }: CreateCourseFormPr
   const id = useId()
   const [draft, setDraft] = useState<CourseDraft>(emptyCourseDraft)
   const [errors, setErrors] = useState<Partial<Record<DraftField, string>>>({})
+  const [lessons, setLessons] = useState<LessonDraft[]>([])
+  const [lessonErrors, setLessonErrors] = useState<{ errors: LessonErrors; listError?: string }>({
+    errors: {},
+  })
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -77,14 +83,20 @@ export function CreateCourseForm({ prerequisites, onCreate }: CreateCourseFormPr
 
   async function run(submitForReview: boolean) {
     const result = validateCourseDraft(draft)
-    if (!result.ok) {
-      setErrors(result.errors)
+    const lessonResult = validateLessons(lessons)
+    setErrors(result.ok ? {} : result.errors)
+    setLessonErrors(
+      lessonResult.ok
+        ? { errors: {} }
+        : { errors: lessonResult.errors, ...(lessonResult.listError ? { listError: lessonResult.listError } : {}) },
+    )
+    if (!result.ok || !lessonResult.ok) {
       setFailure(null)
       return
     }
-    setErrors({})
     setPending(true)
-    const message = await onCreate(result.value, submitForReview)
+    const course = lessonResult.value.length > 0 ? { ...result.value, lessons: lessonResult.value } : result.value
+    const message = await onCreate(course, submitForReview)
     setPending(false)
     setFailure(message)
   }
@@ -94,7 +106,8 @@ export function CreateCourseForm({ prerequisites, onCreate }: CreateCourseFormPr
     void run(true)
   }
 
-  const errorCount = Object.keys(errors).length
+  const errorCount =
+    Object.keys(errors).length + Object.keys(lessonErrors.errors).length + (lessonErrors.listError ? 1 : 0)
 
   return (
     <form className={styles.form} onSubmit={handleSubmit} noValidate>
@@ -231,6 +244,13 @@ export function CreateCourseForm({ prerequisites, onCreate }: CreateCourseFormPr
           </Field>
         </fieldset>
       )}
+
+      <LessonsEditor
+        lessons={lessons}
+        onChange={setLessons}
+        errors={lessonErrors.errors}
+        {...(lessonErrors.listError ? { listError: lessonErrors.listError } : {})}
+      />
 
       <p role="status" className={styles.feedback}>
         {failure ?? (errorCount > 0 ? `Revise ${errorCount === 1 ? 'o campo marcado' : 'os campos marcados'}.` : '')}

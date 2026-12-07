@@ -4,6 +4,7 @@ import { getKcClsx } from 'keycloakify/login/lib/kcClsx'
 import type { TemplateProps } from 'keycloakify/login/TemplateProps'
 import { useInitialize } from 'keycloakify/login/Template.useInitialize'
 import { useSetClassName } from 'keycloakify/tools/useSetClassName'
+import cardStyles from '../../../src/design-system/primitives/Card/Card.module.css'
 import type { I18n } from './i18n'
 import type { KcContext } from './KcContext'
 
@@ -15,6 +16,9 @@ const pageTitle: Partial<Record<KcContext['pageId'], string>> = {
   'login-verify-email.ftl': 'Confirmar e-mail',
   'info.ftl': 'Aviso',
   'error.ftl': 'Algo deu errado',
+  'terms.ftl': 'Termos de uso',
+  'login-page-expired.ftl': 'Página expirada',
+  'logout-confirm.ftl': 'Sair',
 }
 
 const messageLabel = {
@@ -64,44 +68,50 @@ export default function Template(props: TemplateProps<KcContext, I18n>) {
     <div className="ui-page">
       <main className="ui-column">
         <header className="ui-brand">
-          <p className="ui-brand-name">USP Iconomy</p>
-          <p className="ui-brand-slogan">Conhecimento que circula, transforma</p>
+          <span className="ui-brand-mark" aria-hidden="true">
+            U
+          </span>
+          <span className="ui-brand-name">USP Iconomy</span>
         </header>
 
-        {showAttemptedUsername ? (
-          <div className="ui-attempted">
-            <span>{auth.attemptedUsername}</span>
-            <a href={url.loginRestartFlowUrl}>Trocar de conta</a>
-          </div>
-        ) : (
-          <h1 className="ui-title">{headerNode}</h1>
-        )}
+        <section className={`${cardStyles.card} ui-card`}>
+          {showAttemptedUsername ? (
+            <div className="ui-attempted">
+              <span>{auth.attemptedUsername}</span>
+              <a href={url.loginRestartFlowUrl}>Trocar de conta</a>
+            </div>
+          ) : (
+            <h1 className="ui-title">{headerNode}</h1>
+          )}
 
-        {showMessage && (
-          <div className={`ui-alert ui-alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'}>
-            <strong className="ui-alert-label">{messageLabel[message.type]}</strong>
-            <span dangerouslySetInnerHTML={{ __html: kcSanitize(message.summary) }} />
-          </div>
-        )}
+          {showMessage && (
+            <div className={`ui-alert ui-alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'}>
+              <strong className="ui-alert-label">{messageLabel[message.type]}</strong>
+              <span dangerouslySetInnerHTML={{ __html: kcSanitize(message.summary) }} />
+            </div>
+          )}
 
-        {children}
+          {children}
 
-        {auth !== undefined && auth.showTryAnotherWayLink && (
-          <form id="kc-select-try-another-way-form" action={url.loginAction} method="post">
-            <input type="hidden" name="tryAnotherWay" value="on" />
-            <button type="submit" className="ui-link-button">
-              {msg('doTryAnotherWay')}
-            </button>
-          </form>
-        )}
+          {auth !== undefined && auth.showTryAnotherWayLink && (
+            <form id="kc-select-try-another-way-form" action={url.loginAction} method="post">
+              <input type="hidden" name="tryAnotherWay" value="on" />
+              <button type="submit" className="ui-link-button">
+                {msg('doTryAnotherWay')}
+              </button>
+            </form>
+          )}
 
-        {socialProvidersNode}
+          {socialProvidersNode}
 
-        {displayInfo && (
-          <div id="kc-info" className="ui-info">
-            {infoNode}
-          </div>
-        )}
+          {displayInfo && (
+            <div id="kc-info" className="ui-info">
+              {infoNode}
+            </div>
+          )}
+        </section>
+
+        <p className="ui-slogan">Conhecimento que circula, transforma</p>
       </main>
     </div>
   )

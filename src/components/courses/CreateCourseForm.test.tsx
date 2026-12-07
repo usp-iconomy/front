@@ -137,4 +137,32 @@ describe('CreateCourseForm', () => {
 
     expect(await screen.findByText(/apenas professores e administradores/i)).toBeInTheDocument()
   })
+
+  it('sends the lessons it was given, as video ids', async () => {
+    const { onCreate } = setup()
+    await fillBasics()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Aberto' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar aula' }))
+    await userEvent.type(screen.getByLabelText('Título da aula 1'), 'Introdução')
+    await userEvent.type(screen.getByLabelText('Link do YouTube da aula 1'), 'https://youtu.be/dQw4w9WgXcQ?t=3')
+    await submit()
+
+    expect(onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ lessons: [{ title: 'Introdução', youtubeUrl: 'dQw4w9WgXcQ' }] }),
+      true,
+    )
+  })
+
+  it('refuses a lesson whose link is not a YouTube video', async () => {
+    const { onCreate } = setup()
+    await fillBasics()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Aberto' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar aula' }))
+    await userEvent.type(screen.getByLabelText('Título da aula 1'), 'Introdução')
+    await userEvent.type(screen.getByLabelText('Link do YouTube da aula 1'), 'https://example.org/video')
+    await submit()
+
+    expect(screen.getByText(/cole o link de um vídeo do youtube/i)).toBeInTheDocument()
+    expect(onCreate).not.toHaveBeenCalled()
+  })
 })
