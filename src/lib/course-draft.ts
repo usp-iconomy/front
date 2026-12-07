@@ -4,6 +4,7 @@
  * still validates, because the server is the authority.
  */
 import type { AccessType } from '@/types/domain'
+import type { LessonInput } from './lessons'
 
 /** The API's MIN_TITLE_LENGTH, applied to the title and the description. */
 export const MIN_TEXT_LENGTH = 3
@@ -19,6 +20,7 @@ export type NewCourse = {
   issuesSbt: boolean
   inPerson: boolean
   minTokenSends?: number
+  lessons?: readonly LessonInput[]
 }
 
 /** Numbers stay strings while the teacher types, so an empty field is not 0. */

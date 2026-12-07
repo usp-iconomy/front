@@ -85,3 +85,16 @@
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
+
+.actions:empty {
+  display: none;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent);
+}
