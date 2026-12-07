@@ -3,12 +3,15 @@ import type { DataSource } from '../contracts'
 import { ApiError, type createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
 import {
+  changeUserRole,
   chooseRole,
   createApiSource,
+  createDistributionCode,
   enrollInCourse,
   getIntentStatus,
   getMemberStatus,
   listMyCourses,
+  redeemDistributionCode,
   replaceLessons,
   reviewCourse,
   sendCirculation,
@@ -26,13 +29,13 @@ type ServedMethods =
   | 'listCourses'
   | 'listCourseSubmissions'
   | 'listSoulTokens'
+  | 'getCommunityAnalysis'
+  | 'listManagedUsers'
+  | 'listDistributionCodes'
 const unservedMethods: Record<Exclude<Method, ServedMethods>, true> = {
   getImpact: true,
   listDonations: true,
-  getCommunityAnalysis: true,
-  listDistributionCodes: true,
   getTokenRates: true,
-  listManagedUsers: true,
   listCommunities: true,
 }
 
@@ -442,6 +445,176 @@ describe('course prerequisites on the wire', () => {
     const course = result.status === 'ok' ? result.data.courses[0] : null
     expect(course).not.toHaveProperty('prerequisiteCourseId')
     expect(course).not.toHaveProperty('prerequisiteTitle')
+  })
+})
+
+describe('admin reads', () => {
+  function sourceWith(payload: unknown) {
+    const request = vi.fn(async (path: string) =>
+      path === '/auth/me'
+        ? ({ user: apiUser, onboardingRequired: false, emailVerified: true } satisfies ApiCurrentUser)
+        : payload,
+    )
+    const deps = {
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    return { request, source: createApiSource(deps) }
+  }
+
+  it('serves the community analysis as the API sends it', async () => {
+    const analysis = {
+      periodStart: '2026-11-07T00:00:00Z',
+      periodEnd: '2026-12-07T00:00:00Z',
+      tokensCirculated: 50,
+      totalSupply: 230,
+      sentimentCounts: { positive: 1, neutral: 0, negative: 1 },
+      members: [{ memberId: 'm-1', name: 'Ana', balance: 200, sent: 50 }],
+      courses: [{ courseId: 'c-1', title: 'Curso', tokensCirculated: 40 }],
+    }
+    const { request, source } = sourceWith(analysis)
+
+    expect(await source.getCommunityAnalysis()).toEqual({ status: 'ok', data: analysis })
+    expect(request).toHaveBeenCalledWith('/admin/community', { accessToken: 'tok' })
+  })
+
+  it('serves the managed users', async () => {
+    const users = [
+      { id: 'u-1', name: 'Ana', email: 'ana@usp.br', role: 'student', joinedAt: '2026-01-01T00:00:00Z', tokenBalance: 5, sent30d: 1 },
+    ]
+    const { request, source } = sourceWith(users)
+
+    expect(await source.listManagedUsers()).toEqual({ status: 'ok', data: users })
+    expect(request).toHaveBeenCalledWith('/admin/users', { accessToken: 'tok' })
+  })
+
+  it('maps distribution codes, dropping a null course', async () => {
+    const base = {
+      name: 'Turma',
+      tokensPerRedemption: 200,
+      maxRedemptions: 5,
+      redemptionsUsed: 1,
+      validFrom: '2026-12-01T00:00:00Z',
+      validUntil: '2026-12-31T00:00:00Z',
+    }
+    const { request, source } = sourceWith([
+      { ...base, code: 'UAIF-AAAA-BBBB', courseId: null, confirmed: false },
+      { ...base, code: 'UAIF-CCCC-DDDD', courseId: 'c-1', confirmed: true },
+    ])
+
+    const result = await source.listDistributionCodes()
+
+    expect(request).toHaveBeenCalledWith('/admin/distribution-codes', { accessToken: 'tok' })
+    expect(result).toEqual({
+      status: 'ok',
+      data: [
+        { ...base, code: 'UAIF-AAAA-BBBB', confirmed: false },
+        { ...base, code: 'UAIF-CCCC-DDDD', courseId: 'c-1', confirmed: true },
+      ],
+    })
+    if (result.status === 'ok') expect('courseId' in result.data[0]!).toBe(false)
+  })
+})
+
+describe('admin reads against an API that predates them', () => {
+  function failing(error: ApiError) {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/auth/me') return { user: apiUser, onboardingRequired: false, emailVerified: true }
+      throw error
+    })
+    return createApiSource({
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    })
+  }
+
+  const missing = new ApiError({ status: 404, code: 'http_404', title: 'Not Found', detail: '' })
+  const denied = new ApiError({ status: 403, code: 'forbidden', title: 'Access denied', detail: 'Only administrators.' })
+
+  it.each(['getCommunityAnalysis', 'listManagedUsers', 'listDistributionCodes'] as const)(
+    '%s is unavailable on a 404, so the screen shows "Em construção"',
+    async (method) => {
+      expect(await failing(missing)[method]()).toEqual({ status: 'unavailable' })
+    },
+  )
+
+  it.each(['getCommunityAnalysis', 'listManagedUsers', 'listDistributionCodes'] as const)(
+    '%s still throws any other refusal',
+    async (method) => {
+      await expect(failing(denied)[method]()).rejects.toMatchObject({ status: 403 })
+    },
+  )
+})
+
+describe('admin and scholarship mutations', () => {
+  function replying(payload: unknown) {
+    const request = vi.fn(async () => payload)
+    const deps = {
+      getAccessToken: async () => 'tok',
+      client: { request } as unknown as ReturnType<typeof createApiClient>,
+    }
+    return { deps, request }
+  }
+
+  it('puts the new role for the member', async () => {
+    const { deps, request } = replying({ id: 'u-2', role: 'teacher' })
+
+    expect(await changeUserRole('u-2', 'teacher', deps)).toEqual({ id: 'u-2', role: 'teacher' })
+    expect(request).toHaveBeenCalledWith('/admin/users/u-2/role', {
+      method: 'PUT',
+      body: { role: 'teacher' },
+      accessToken: 'tok',
+    })
+  })
+
+  it('posts a new code and maps the answer', async () => {
+    const draft = {
+      name: 'Turma',
+      tokensPerRedemption: 200,
+      maxRedemptions: 5,
+      validFrom: '2026-12-01T03:00:00.000Z',
+      validUntil: '2026-12-31T02:59:59.999Z',
+    }
+    const { deps, request } = replying({
+      ...draft,
+      code: 'UAIF-AAAA-BBBB',
+      redemptionsUsed: 0,
+      courseId: null,
+      confirmed: false,
+    })
+
+    expect(await createDistributionCode(draft, deps)).toEqual({
+      ...draft,
+      code: 'UAIF-AAAA-BBBB',
+      redemptionsUsed: 0,
+      confirmed: false,
+    })
+    expect(request).toHaveBeenCalledWith('/admin/distribution-codes', {
+      method: 'POST',
+      body: draft,
+      accessToken: 'tok',
+    })
+  })
+
+  it('posts the code a member redeems', async () => {
+    const answer = { tokens: 200, courseId: null, courseTitle: null, enrolled: false, intentId: 'i-1' }
+    const { deps, request } = replying(answer)
+
+    expect(await redeemDistributionCode('UAIF-AAAA-BBBB', deps)).toEqual(answer)
+    expect(request).toHaveBeenCalledWith('/distribution-codes/redeem', {
+      method: 'POST',
+      body: { code: 'UAIF-AAAA-BBBB' },
+      accessToken: 'tok',
+    })
+  })
+
+  it.each([
+    ['changeUserRole', (deps: ReturnType<typeof setup>['deps']) => changeUserRole('u-2', 'teacher', deps)],
+    ['redeemDistributionCode', (deps: ReturnType<typeof setup>['deps']) => redeemDistributionCode('X', deps)],
+  ])('%s throws a 401 without an access token', async (_name, call) => {
+    const { deps, request } = setup({}, null)
+    await expect(call(deps)).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
+    expect(request).not.toHaveBeenCalled()
   })
 })
 

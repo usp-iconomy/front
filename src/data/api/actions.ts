@@ -3,18 +3,23 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { NewCourse } from '@/lib/course-draft'
+import type { NewDistributionCode } from '@/lib/distribution-codes'
 import type { LessonInput } from '@/lib/lessons'
-import type { AccessType, CourseSubmission, Lesson, ReviewDecision } from '@/types/domain'
+import type { AccessType, CourseSubmission, DistributionCode, Lesson, ReviewDecision, UserRole } from '@/types/domain'
 import { ApiError } from './client'
 import {
+  changeUserRole as changeUserRoleSource,
   createCourse as createCourseSource,
+  createDistributionCode as createDistributionCodeSource,
   enrollInCourse as enrollInCourseSource,
   getIntentStatus,
+  redeemDistributionCode as redeemDistributionCodeSource,
   replaceLessons as replaceLessonsSource,
   reviewCourse as reviewCourseSource,
   sendCirculation as sendCirculationSource,
   submitCourse as submitCourseSource,
   type IntentStatus,
+  type RedeemResult,
 } from './source'
 
 /**
@@ -32,7 +37,7 @@ function numeric(value: unknown): number | null {
  * What a generic HTTP code means depends on what was attempted: `not_found`
  * is a missing course when enrolling and a missing recipient when sending.
  */
-type Attempted = 'enroll' | 'send' | 'course' | 'lessons'
+type Attempted = 'enroll' | 'send' | 'course' | 'lessons' | 'role' | 'code'
 
 const BY_CODE: Record<Attempted, Partial<Record<string, string>>> = {
   enroll: {
@@ -50,6 +55,16 @@ const BY_CODE: Record<Attempted, Partial<Record<string, string>>> = {
     conflict: 'Este curso já saiu da fila de revisão.',
     forbidden: 'Apenas docentes e administradores podem fazer isso.',
   },
+  role: {
+    not_found: 'Pessoa não encontrada.',
+    role_unchanged: 'Essa pessoa já tem esse papel.',
+    self_role_change: 'Você não pode mudar o próprio papel. Peça para outra pessoa da administração.',
+    forbidden: 'Apenas a administração pode mudar papéis.',
+  },
+  code: {
+    conflict: 'A carteira ainda está sendo criada. Tente de novo em alguns instantes.',
+    forbidden: 'Apenas a administração pode criar códigos.',
+  },
   lessons: {
     not_found: 'Curso não encontrado.',
     forbidden: 'Só quem criou o curso ou a administração pode editar as aulas.',
@@ -62,6 +77,16 @@ const BY_DETAIL: readonly (readonly [string, string])[] = [
   ['insufficient balance', 'Você não tem pontos suficientes para este envio.'],
   ['to yourself', 'Não dá para enviar um reconhecimento para você mesma.'],
   ['wallet is still being provisioned', 'A carteira ainda está sendo criada. Tente de novo em alguns instantes.'],
+  ['invalid distribution code', 'Código inválido. Confira e tente de novo.'],
+  ['not active yet', 'Este código ainda não está ativo. Tente de novo em alguns minutos.'],
+  ['has expired', 'Este código expirou.'],
+  ['not valid yet', 'Este código ainda não começou a valer.'],
+  ['redemption limit', 'Este código atingiu o limite de resgates.'],
+  ['already redeemed', 'Você já resgatou este código.'],
+  ['end date has already passed', 'A data de fim já passou. Escolha uma data a partir de hoje.'],
+  ['end cannot be before', 'O fim não pode ser antes do início.'],
+  ['course is not published', 'O curso vinculado precisa estar publicado.'],
+  ['does not accept scholarship codes', 'Esse curso não aceita códigos de bolsa. Ligue o acesso por código no curso.'],
   ['message', 'A mensagem precisa ter pelo menos 10 caracteres.'],
 ]
 
@@ -185,6 +210,39 @@ export async function submitCourseAction(courseId: string): Promise<string | nul
   revalidatePath('/courses/mine')
   revalidatePath('/admin/courses')
   return null
+}
+
+export async function changeUserRoleAction(userId: string, role: UserRole): Promise<string | null> {
+  try {
+    await changeUserRoleSource(userId, role)
+  } catch (error) {
+    return readableError(error, 'role')
+  }
+  revalidatePath('/admin/users')
+  return null
+}
+
+export async function createDistributionCodeAction(
+  payload: NewDistributionCode,
+): Promise<ActionResult<DistributionCode>> {
+  try {
+    const code = await createDistributionCodeSource(payload)
+    revalidatePath('/admin/distribution-codes')
+    return { ok: true, data: code }
+  } catch (error) {
+    return { ok: false, error: readableError(error, 'code') }
+  }
+}
+
+export async function redeemCodeAction(code: string): Promise<ActionResult<RedeemResult>> {
+  try {
+    const result = await redeemDistributionCodeSource(code)
+    // The enrolment is immediate, so the catalogue changed even before the tokens land.
+    revalidatePath('/courses')
+    return { ok: true, data: result }
+  } catch (error) {
+    return { ok: false, error: readableError(error, 'code') }
+  }
 }
 
 /** Saves the ordered lesson list and answers with it, so new lessons carry their ids into the next save. */

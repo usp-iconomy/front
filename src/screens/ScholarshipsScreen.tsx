@@ -1,5 +1,5 @@
 import { Divider, InfoBox, PageHeader } from '@/design-system'
-import { RedeemCodeFlow } from '@/components/scholarships/RedeemCodeFlow'
+import { RedeemCodeFlow, type RedeemAction } from '@/components/scholarships/RedeemCodeFlow'
 
 const howItWorks = [
   'Cada código é único e vale um resgate por pessoa',
@@ -8,7 +8,7 @@ const howItWorks = [
   'O uso é rastreado para o relatório de impacto, sem expor dados pessoais',
 ] as const
 
-export function ScholarshipsScreen() {
+export function ScholarshipsScreen({ redeem }: { redeem?: RedeemAction }) {
   return (
     <>
       <PageHeader
@@ -16,7 +16,7 @@ export function ScholarshipsScreen() {
         description="A porta de entrada para quem ainda não tem histórico de circulação. Resgate um código e comece a participar."
       />
 
-      <RedeemCodeFlow />
+      <RedeemCodeFlow redeem={redeem} />
 
       <Divider />
 

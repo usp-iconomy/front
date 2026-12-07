@@ -6,6 +6,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Modo real: a visão geral da comunidade (`/admin`) e os usuários e papéis (`/admin/users`) saem de "Em construção" e leem a API. A troca de papel é gravada no servidor e a tela mostra o motivo quando a administração recusa (mesmo papel, o próprio papel, pessoa inexistente).
+- Modo real: bolsas de acesso. Quem administra lista e cria códigos de distribuição em `/admin/distribution-codes` (nome, tokens por resgate, máximo de resgates, validade e curso opcional); o código novo aparece como "Aguardando confirmação" até a cadeia confirmar. O membro resgata em `/scholarships`, recebe os UAIFAI na carteira e, se o código vale um curso, a matrícula.
 - Aulas em vídeo: o curso em que o membro já está inscrito ganha "Assistir aulas", que abre `/courses/[id]` (ou `/demo/courses/[id]`) com o vídeo do YouTube e a lista de aulas ao lado. A demonstração traz 3 cursos com 3 aulas cada, do canal Cibersegurança USP do Prof. Marcos Simplicio. No modo real, o curso só mostra aulas quando a API enviar `lessons` (`id`, `title`, `youtubeId`).
 - Tema próprio para as telas do Keycloak (entrar, criar conta, recuperar e trocar senha, confirmar e-mail, erro), em português e com a identidade da plataforma, em `keycloak-theme/`.
 - Modo real: login pelo Keycloak, escolha de perfil no primeiro acesso e telas ainda sem servidor marcadas como "Em construção", com atalho para a demonstração. O `/admin` real exige o papel de administração e hoje mostra "Em construção"; o backoffice completo está em `/demo/admin`. Uma conta desativada no servidor vê "Acesso restrito", com "Sair", em qualquer tela do modo real.
@@ -28,4 +30,5 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Datas de dezembro apareciam como `07//z/2026` nas tabelas (transações, cursos, usuários, códigos): o formato agora mantém o mês `dez`.
 - Menu do topo das telas de membro: os itens ficavam encostados na borda de cima do cabeçalho em vez de centralizados, e o sublinhado do item ativo não chegava à borda de baixo.

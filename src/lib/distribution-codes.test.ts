@@ -38,6 +38,11 @@ describe('codeStatus', () => {
   it('is exhausted when every redemption was used', () => {
     expect(codeStatus({ ...code, redemptionsUsed: 40 }, now)).toBe('exhausted')
   })
+
+  it('waits for the chain while the API has not confirmed the code', () => {
+    expect(codeStatus({ ...code, confirmed: false }, now)).toBe('pending')
+    expect(codeStatus({ ...code, confirmed: true }, now)).toBe('active')
+  })
 })
 
 describe('localDayBoundaryUtc', () => {

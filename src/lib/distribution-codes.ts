@@ -20,6 +20,7 @@ export function generateCode(taken: ReadonlySet<string>, random: () => number = 
 }
 
 export function codeStatus(code: DistributionCode, now: number): DistributionCodeStatus {
+  if (code.confirmed === false) return 'pending'
   if (now < Date.parse(code.validFrom)) return 'scheduled'
   if (now > Date.parse(code.validUntil)) return 'expired'
   if (code.redemptionsUsed >= code.maxRedemptions) return 'exhausted'
@@ -30,6 +31,7 @@ export const codeStatusPresentation: Record<
   DistributionCodeStatus,
   { label: string; tone: 'positive' | 'neutral' | 'negative'; icon: IconName }
 > = {
+  pending: { label: 'Aguardando confirmação', tone: 'neutral', icon: 'arrowRight' },
   scheduled: { label: 'Agendado', tone: 'neutral', icon: 'arrowRight' },
   active: { label: 'Ativo', tone: 'positive', icon: 'check' },
   exhausted: { label: 'Esgotado', tone: 'neutral', icon: 'ticket' },

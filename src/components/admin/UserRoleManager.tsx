@@ -13,19 +13,28 @@ export type UserRoleManagerProps = {
   initialUsers: readonly ManagedUser[]
   /** The signed-in admin, who may not change their own role. */
   actorId: string
+  /** Saves a change on the server and answers with a message when it was refused. Omitted in the demo. */
+  persistRole?: (userId: string, role: UserRole) => Promise<string | null>
 }
 
-export function UserRoleManager({ initialUsers, actorId }: UserRoleManagerProps) {
+export function UserRoleManager({ initialUsers, actorId, persistRole }: UserRoleManagerProps) {
   const [users, setUsers] = useState(initialUsers)
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<UserRole | 'all'>('all')
   const [announcement, setAnnouncement] = useState<Announcement | null>(null)
 
-  function changeRole(target: ManagedUser, nextRole: UserRole) {
+  async function changeRole(target: ManagedUser, nextRole: UserRole) {
     const error = checkRoleChange(users, actorId, target.id, nextRole)
     if (error) {
       setAnnouncement({ kind: 'error', message: roleChangeErrorMessage[error] })
       return
+    }
+    if (persistRole) {
+      const refusal = await persistRole(target.id, nextRole)
+      if (refusal) {
+        setAnnouncement({ kind: 'error', message: refusal })
+        return
+      }
     }
     setUsers((current) =>
       current.map((candidate) => (candidate.id === target.id ? { ...candidate, role: nextRole } : candidate)),
@@ -58,7 +67,7 @@ export function UserRoleManager({ initialUsers, actorId }: UserRoleManagerProps)
           disabled={row.id === actorId}
           onChange={(event) => {
             const next = userRoles.find((role) => role === event.target.value)
-            if (next) changeRole(row, next)
+            if (next) void changeRole(row, next)
           }}
         >
           {userRoles.map((role) => (

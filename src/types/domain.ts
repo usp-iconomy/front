@@ -225,10 +225,12 @@ export type DistributionCode = {
   validFrom: string
   validUntil: string
   courseId?: string
+  /** False while the chain has not confirmed the code; the demo omits it. */
+  confirmed?: boolean
 }
 
 /** RN-06 — derived from dates and usage, never stored. */
-export type DistributionCodeStatus = 'scheduled' | 'active' | 'exhausted' | 'expired'
+export type DistributionCodeStatus = 'pending' | 'scheduled' | 'active' | 'exhausted' | 'expired'
 
 /** RF-13 — a quilombola community registered in the Explorer. */
 export type QuilombolaCommunity = {
