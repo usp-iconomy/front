@@ -74,3 +74,8 @@
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+.success:not(:empty) {
+  font-size: var(--font-size-sm);
+  color: var(--color-positive);
+}

@@ -26,7 +26,7 @@ export class ApiError extends Error {
   }
 }
 
-export type ApiRequest = { method?: 'GET' | 'POST'; body?: unknown; accessToken: string }
+export type ApiRequest = { method?: 'GET' | 'POST' | 'PUT'; body?: unknown; accessToken: string }
 
 const DEFAULT_TIMEOUT_MS = 10_000
 

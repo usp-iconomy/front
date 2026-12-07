@@ -9,6 +9,7 @@ import {
   getIntentStatus,
   getMemberStatus,
   listMyCourses,
+  replaceLessons,
   reviewCourse,
   sendCirculation,
 } from './source'
@@ -441,5 +442,21 @@ describe('course prerequisites on the wire', () => {
     const course = result.status === 'ok' ? result.data.courses[0] : null
     expect(course).not.toHaveProperty('prerequisiteCourseId')
     expect(course).not.toHaveProperty('prerequisiteTitle')
+  })
+})
+
+describe('replaceLessons', () => {
+  it('puts the ordered list and maps the course back', async () => {
+    const lessons = [{ id: '1', title: 'Introdução', youtubeId: 'ZlAL9kXtcmk' }]
+    const { deps, request } = withPayload({ course: { ...apiCourse, lessons }, status: 'published', lastNote: null })
+    const row = await replaceLessons('c-1', [{ id: '1', title: 'Introdução', youtubeUrl: 'ZlAL9kXtcmk' }], deps)
+
+    expect(request).toHaveBeenCalledWith('/courses/c-1/lessons', {
+      method: 'PUT',
+      accessToken: 'tok',
+      body: { lessons: [{ id: '1', title: 'Introdução', youtubeUrl: 'ZlAL9kXtcmk' }] },
+    })
+    expect(row.status).toBe('published')
+    expect(row.course.lessons).toEqual(lessons)
   })
 })

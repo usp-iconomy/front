@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { Button, Card, Icon, StatusText } from '@/design-system'
 import { accessTypePresentation } from '@/lib/access-type'
@@ -11,6 +12,11 @@ export type MyCoursesListProps = {
   courses: readonly AuthoredCourse[]
   /** Returns an error message, or null once the course is in the review queue. */
   submitForReview: (courseId: string) => Promise<string | null>
+}
+
+function lessonCount(count: number): string {
+  if (count === 0) return 'Sem aulas'
+  return count === 1 ? '1 aula' : `${count} aulas`
 }
 
 export function MyCoursesList({ courses, submitForReview }: MyCoursesListProps) {
@@ -67,6 +73,7 @@ export function MyCoursesList({ courses, submitForReview }: MyCoursesListProps) 
                   <span key={accessType}>{accessTypePresentation[accessType].label}</span>
                 ))}
                 {course.issuesSbt && <span>Emite Token Alma</span>}
+                <span>{lessonCount(course.lessons?.length ?? 0)}</span>
               </p>
 
               <p className={styles.description}>{course.description}</p>
@@ -79,13 +86,22 @@ export function MyCoursesList({ courses, submitForReview }: MyCoursesListProps) 
 
               <p className={styles.hint}>{presentation.hint}</p>
 
-              {canSubmitForReview(status) && !justSent && (
-                <div className={styles.actions}>
+              <div className={styles.actions}>
+                {canSubmitForReview(status) && !justSent && (
                   <Button size="sm" onClick={() => void send(course.id)} disabled={pendingId === course.id}>
                     {pendingId === course.id ? 'Enviando…' : 'Enviar para revisão'}
                   </Button>
-                </div>
-              )}
+                )}
+                {status !== 'rejected' && (
+                  <Link
+                    href={`/courses/mine/${course.id}/lessons`}
+                    className={styles.link}
+                    aria-label={`Editar aulas de ${course.title}`}
+                  >
+                    Editar aulas
+                  </Link>
+                )}
+              </div>
 
               <p role="status" className={styles.error}>
                 {error}
