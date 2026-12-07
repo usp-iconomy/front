@@ -10,7 +10,8 @@ const numberFormat = new Intl.NumberFormat('pt-BR')
 
 /** UTC instant to a compact local date: `05 de ago. de 2026` → `05/ago/2026`. */
 export function formatDate(utcIso: string): string {
-  return dateFormat.format(new Date(utcIso)).replace(/\s*de\s*/g, '/').replace(/\./g, '')
+  // Whitespace on both sides: a bare "de" also sits inside "dez." and would eat the month.
+  return dateFormat.format(new Date(utcIso)).replace(/\s+de\s+/g, '/').replace(/\./g, '')
 }
 
 /** UTC instant to month and year, for certificate issuance dates. */

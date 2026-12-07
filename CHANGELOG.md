@@ -28,4 +28,5 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Datas de dezembro apareciam como `07//z/2026` nas tabelas (transações, cursos, usuários, códigos): o formato agora mantém o mês `dez`.
 - Menu do topo das telas de membro: os itens ficavam encostados na borda de cima do cabeçalho em vez de centralizados, e o sublinhado do item ativo não chegava à borda de baixo.
