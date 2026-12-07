@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState, type FormEvent } from 'react'
+import { ModeLink } from '@/components/app-shell/ModeLink'
 import { Badge, Button, Card, Icon, Input } from '@/design-system'
 import { accessTypePresentation } from '@/lib/access-type'
 import { formatNumber } from '@/lib/format'
@@ -141,7 +142,12 @@ export function CourseCard({
           })}
         </div>
 
-        {enrolled ? (
+        {enrolled && course.lessons?.length ? (
+          <ModeLink href={`/courses/${course.id}`} className={styles.watch}>
+            <Icon name="arrowRight" size={13} />
+            Assistir aulas
+          </ModeLink>
+        ) : enrolled ? (
           <Button variant="ghost" size="sm" disabled>
             <Icon name="check" size={13} />
             Inscrito

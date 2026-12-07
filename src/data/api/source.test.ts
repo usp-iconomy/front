@@ -253,6 +253,23 @@ describe('listCourses', () => {
     expect(request).toHaveBeenCalledWith('/courses', { accessToken: 'tok' })
   })
 
+  it('passes lessons through and omits them when the API sends none', async () => {
+    const lessons = [{ id: 'l-1', title: 'Introdução', youtubeId: 'ZlAL9kXtcmk' }]
+    const { deps } = withPayload({
+      courses: [
+        { ...apiCourse, id: 'with', lessons },
+        { ...apiCourse, id: 'empty', lessons: [] },
+        { ...apiCourse, id: 'null', lessons: null },
+      ],
+      enrolledCourseIds: [],
+    })
+    const result = await createApiSource(deps).listCourses()
+    const courses = result.status === 'ok' ? result.data.courses : []
+    expect(courses[0]?.lessons).toEqual(lessons)
+    expect(courses[1]).not.toHaveProperty('lessons')
+    expect(courses[2]).not.toHaveProperty('lessons')
+  })
+
   it('drops minCirculation when the API sends null', async () => {
     const { deps } = withPayload({
       courses: [{ ...apiCourse, minCirculation: null }],

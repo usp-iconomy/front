@@ -10,6 +10,13 @@ export type AccessType = 'open' | 'circulation' | 'distribution_code' | 'sbt'
 /** RF-01 — user kinds recognised by the platform. */
 export type UserRole = 'student' | 'teacher' | 'admin' | 'donor'
 
+/** One video lesson. Hosted on YouTube and embedded, so the platform stores no media. */
+export type Lesson = {
+  id: string
+  title: string
+  youtubeId: string
+}
+
 export type Course = {
   id: string
   title: string
@@ -28,6 +35,8 @@ export type Course = {
   /** RN-08 — the course whose Token Alma unlocks this one, for access type 4. */
   prerequisiteCourseId?: string
   prerequisiteTitle?: string
+  /** In viewing order. Absent while the backend does not serve lessons. */
+  lessons?: readonly Lesson[]
 }
 
 /** RF-08 — one entry of the public circulation feed. */
