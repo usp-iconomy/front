@@ -6,16 +6,21 @@ import type {
   AccessType,
   AuthoredCourse,
   CirculationEntry,
+  CommunityAnalysis,
   Course,
   CourseAuthorStatus,
   CourseReviewEvent,
   CourseReviewStatus,
   CourseSubmission,
+  DistributionCode,
+  ManagedUser,
   ReviewDecision,
   SoulToken,
   Transaction,
+  UserRole,
 } from '@/types/domain'
 import type { NewCourse } from '@/lib/course-draft'
+import type { NewDistributionCode } from '@/lib/distribution-codes'
 import { ApiError, createApiClient } from './client'
 import type { ApiCurrentUser, ApiUser } from './me'
 import { toWalletSummary, type ApiWalletSummary } from './wallet'
@@ -89,11 +94,32 @@ type ApiSoulToken = {
   issuedAt: string
 }
 
+type ApiDistributionCode = {
+  code: string
+  name: string
+  tokensPerRedemption: number
+  maxRedemptions: number
+  redemptionsUsed: number
+  validFrom: string
+  validUntil: string
+  courseId: string | null
+  confirmed: boolean
+}
+
 /** An SBT whose course is not in the catalogue (a territorial activity, or a course since removed). */
 const UNTITLED_ACHIEVEMENT = 'Atividade registrada'
 
 type MemberLookup = { id: string; name: string }
 type SendIntent = { intentId: string; status: 'pending' }
+
+export type RedeemResult = {
+  tokens: number
+  courseId: string | null
+  courseTitle: string | null
+  enrolled: boolean
+  /** The tokens arrive once the chain confirms this intent. */
+  intentId: string
+}
 
 export type EnrollOutcome = 'enrolled' | 'already_enrolled'
 
@@ -207,6 +233,20 @@ function toCourseSubmission(api: ApiCourseSubmission): CourseSubmission {
     submittedBy: api.submittedBy,
     status: api.status,
     history: api.history.map(toReviewEvent),
+  }
+}
+
+function toDistributionCode(api: ApiDistributionCode): DistributionCode {
+  return {
+    code: api.code,
+    name: api.name,
+    tokensPerRedemption: api.tokensPerRedemption,
+    maxRedemptions: api.maxRedemptions,
+    redemptionsUsed: api.redemptionsUsed,
+    validFrom: api.validFrom,
+    validUntil: api.validUntil,
+    confirmed: api.confirmed,
+    ...(api.courseId === null ? {} : { courseId: api.courseId }),
   }
 }
 
@@ -342,6 +382,41 @@ export async function getIntentStatus(
   })
 }
 
+export async function changeUserRole(
+  userId: string,
+  role: UserRole,
+  deps: ApiSourceDeps = {},
+): Promise<{ id: string; role: UserRole }> {
+  const { getAccessToken, client } = resolve(deps)
+  return client.request<{ id: string; role: UserRole }>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: 'PUT',
+    accessToken: await requireToken(getAccessToken),
+    body: { role },
+  })
+}
+
+export async function createDistributionCode(
+  payload: NewDistributionCode,
+  deps: ApiSourceDeps = {},
+): Promise<DistributionCode> {
+  const { getAccessToken, client } = resolve(deps)
+  const code = await client.request<ApiDistributionCode>('/admin/distribution-codes', {
+    method: 'POST',
+    accessToken: await requireToken(getAccessToken),
+    body: payload,
+  })
+  return toDistributionCode(code)
+}
+
+export async function redeemDistributionCode(code: string, deps: ApiSourceDeps = {}): Promise<RedeemResult> {
+  const { getAccessToken, client } = resolve(deps)
+  return client.request<RedeemResult>('/distribution-codes/redeem', {
+    method: 'POST',
+    accessToken: await requireToken(getAccessToken),
+    body: { code },
+  })
+}
+
 export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
   const { getAccessToken, client } = resolve(deps)
   const currentUser = () => loadCurrentUser(getAccessToken, client).then((me) => me.user)
@@ -385,7 +460,12 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
     },
     getImpact: async () => unavailable,
     listDonations: async () => unavailable,
-    getCommunityAnalysis: async () => unavailable,
+    getCommunityAnalysis: async () =>
+      ok(
+        await client.request<CommunityAnalysis>('/admin/community', {
+          accessToken: await requireToken(getAccessToken),
+        }),
+      ),
     listCourseSubmissions: async () => {
       const token = await requireToken(getAccessToken)
       const rows = await client.request<readonly ApiCourseSubmission[]>('/courses/submissions', {
@@ -393,9 +473,19 @@ export function createApiSource(deps: ApiSourceDeps = {}): DataSource {
       })
       return ok(rows.map(toCourseSubmission))
     },
-    listDistributionCodes: async () => unavailable,
+    listDistributionCodes: async () => {
+      const rows = await client.request<readonly ApiDistributionCode[]>('/admin/distribution-codes', {
+        accessToken: await requireToken(getAccessToken),
+      })
+      return ok(rows.map(toDistributionCode))
+    },
     getTokenRates: async () => unavailable,
-    listManagedUsers: async () => unavailable,
+    listManagedUsers: async () =>
+      ok(
+        await client.request<readonly ManagedUser[]>('/admin/users', {
+          accessToken: await requireToken(getAccessToken),
+        }),
+      ),
     listCommunities: async () => unavailable,
   }
 }

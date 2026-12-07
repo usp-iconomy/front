@@ -15,12 +15,19 @@ import { CsvDownloadButton } from './CsvDownloadButton'
 import { DistributionCodeForm, type CourseOption } from './DistributionCodeForm'
 import styles from './DistributionCodeManager.module.css'
 
+/** Structural so this client component stays independent of the server-action module. */
+export type CreateCodeAction = (
+  value: NewDistributionCode,
+) => Promise<{ ok: true; data: DistributionCode } | { ok: false; error: string }>
+
 export type DistributionCodeManagerProps = {
   initialCodes: readonly DistributionCode[]
   courses: readonly CourseOption[]
+  /** Omitted in the demo, where a code is generated locally and only lives on this page. */
+  createCode?: CreateCodeAction
 }
 
-export function DistributionCodeManager({ initialCodes, courses }: DistributionCodeManagerProps) {
+export function DistributionCodeManager({ initialCodes, courses, createCode }: DistributionCodeManagerProps) {
   const [codes, setCodes] = useState(initialCodes)
   const [creating, setCreating] = useState(false)
   const [announcement, setAnnouncement] = useState('')
@@ -28,11 +35,22 @@ export function DistributionCodeManager({ initialCodes, courses }: DistributionC
 
   const courseTitle = (courseId: string) => courses.find((course) => course.id === courseId)?.title
 
-  function handleCreate(value: NewDistributionCode) {
-    const code = generateCode(new Set(codes.map((existing) => existing.code)))
-    setCodes((current) => [{ ...value, code, redemptionsUsed: 0 }, ...current])
+  async function handleCreate(value: NewDistributionCode) {
+    let created: DistributionCode
+    if (createCode) {
+      const result = await createCode(value)
+      if (!result.ok) {
+        setAnnouncement(result.error)
+        return
+      }
+      created = result.data
+    } else {
+      const code = generateCode(new Set(codes.map((existing) => existing.code)))
+      created = { ...value, code, redemptionsUsed: 0 }
+    }
+    setCodes((current) => [created, ...current])
     setCreating(false)
-    setAnnouncement(`Código ${code} criado.`)
+    setAnnouncement(`Código ${created.code} criado.`)
   }
 
   const columns: readonly Column<DistributionCode>[] = [
